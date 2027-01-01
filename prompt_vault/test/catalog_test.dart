@@ -78,6 +78,37 @@ void main() {
     expect(snap.entries.single.slug, 'ok-one');
   });
 
+  test('分批并发读保持条目顺序（跨批边界）', () async {
+    // 200 条：跨过 3 个整批边界（64 / 128 / 192），验证合并回写没串位。
+    const int total = 200;
+    final items = <Map<String, Object?>>[
+      for (int i = 0; i < total; i++) _item('slug-$i'),
+    ];
+    final files = <String, String>{
+      CatalogLoader.manifestPath: _manifest(items),
+    };
+    for (int i = 0; i < total; i++) {
+      // 第 64 与第 65 条跨批相邻，第 7 条故意缺正文，验证跳过不打乱其余顺序。
+      if (i == 7) continue;
+      files['assets/corpus/slug-$i.md'] = 'BODY-$i';
+    }
+
+    final CatalogSnapshot? snap = await CatalogLoader.load(_MemBundle(files));
+    expect(snap, isNotNull);
+    expect(snap!.entries, hasLength(total - 1));
+    expect(snap.entries[6].slug, 'slug-6');
+    expect(snap.entries[6].body, 'BODY-6');
+    expect(snap.entries[7].slug, 'slug-8'); // 缺正文那条被跳过
+    expect(snap.entries[7].body, 'BODY-8');
+    final int boundary = snap.entries.indexWhere(
+      (PromptEntry e) => e.slug == 'slug-64',
+    );
+    expect(snap.entries[boundary - 1].slug, 'slug-63');
+    expect(snap.entries[boundary].body, 'BODY-64');
+    expect(snap.entries.last.slug, 'slug-199');
+    expect(snap.entries.last.body, 'BODY-199');
+  });
+
   test('清单缺失 / 结构不对返回 null', () async {
     expect(await CatalogLoader.load(_MemBundle(<String, String>{})), isNull);
 

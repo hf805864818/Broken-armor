@@ -234,6 +234,70 @@ Release [v1.3.0+46](https://github.com/vbox-Ai/Broken-armor/releases/tag/v1.3.0%
 
 > 说明：本文档自身每次改动也会走同一条链路（verify → bump → build → release），所以文档里写死的版本号会比线上最新 Release 落后一轮，**以 Release 页与 `pubspec.yaml` 的 `version:` 行为准**。
 
+### 第 5 次：v1.5 首跑（版本号双写 + 语料同步都在线）
+
+v1.5 十一项改造（`41a8f4c`，71 文件 / +7461 −252）推送后 push 事件没有生成流水线，
+补了一个空提交 `3ca66b5` 才触发 —— 这是本轮唯一一次异常，属平台侧事件丢失，代码无关。
+
+| 项 | 值 |
+|---|---|
+| run | [53111426815](https://github.com/vbox-Ai/Broken-armor/actions/runs/53111426815)（`event=push`，head `3ca66b5`） |
+| 结果 | analyze / bump / build ipa / build apk / publish release **全部 success** |
+| 耗时 | 08:11:59 → 08:18:40，**6 分 41 秒**（401 s） |
+
+各 job 时长：
+
+| job | 用时 |
+|---|---|
+| analyze + test | 54 s |
+| bump version | 8 s |
+| build ipa（macos-latest） | 3 分 18 秒 |
+| build apk（ubuntu-latest） | 4 分 58 秒 |
+| publish release | 23 s |
+
+自增结果：`1.3.0+47` → **`1.3.0+48`**，tag `v1.3.0+48` 指向 `549df81`。
+**双写确认生效**：该提交只动两个文件，`prompt_vault/pubspec.yaml`（`+48`）与
+`prompt_vault/lib/core/app_version.dart`（`kAppBuild = 46 → 48`）各 +1/−1，
+`sed` 后紧跟的 `grep -q` 断言全过，说明行首锚点写法在 Ubuntu runner 的 GNU sed 上成立。
+
+> 跳号：`kAppBuild` 从 46 直接到 48。v1.5 引入 `app_version.dart` 之前 `pubspec.yaml`
+> 已经走到 47，首跑前那次手工 `+1` 只改了 pubspec，所以第一次自动自增把两处拉平到 48。
+> 比较逻辑只看 `(major, minor, patch, build)` 四元组，跳号不影响「有新版本」判定。
+
+Release [v1.3.0+48](https://github.com/vbox-Ai/Broken-armor/releases/tag/v1.3.0%2B48) 资产（三件齐，`draft=False`）：
+
+| 资产 | 大小 | 对比 +46 |
+|---|---|---|
+| `prompt-vault-1.3.0+48.apk` | 51.72 MB | +1.24 MB |
+| `prompt-vault-1.3.0+48.aab` | 51.20 MB | +1.12 MB |
+| `prompt-vault-1.3.0+48.ipa` | 7.90 MB | +0.22 MB |
+
+体积增长的来源是 v1.5 新增的应用内更新模块（HTTP 客户端 + 五线路探测 + 设置页）
+与新的触感/动效资源，不是签名或依赖变动。Android 侧 `FileProvider` 没有报
+`androidx.core` 缺失，`res/xml/file_paths.xml` 与 `AndroidManifest.xml` 的
+`<provider>` 段按写好的形态直接编译通过，**不需要额外加依赖**。
+
+### 第 5 次附带：`sync-corpus.yml` 手动试跑（验证定时同步真的能写回仓库）
+
+首次跑不能等每天 03:17 的 cron，直接 dispatch 一次：
+
+| 项 | 值 |
+|---|---|
+| run | [53112366046](https://github.com/vbox-Ai/Broken-armor/actions/runs/53112366046)（`event=workflow_dispatch`） |
+| 结果 | `fetch + normalize + manifest` success，**17 秒** |
+| 步骤 | 检出 / setup-python / `抓取上游并同步语料` / `校验清单无漂移` / `提交变更` —— 5 个全 success |
+| 产出 | commit [`11bad9f`](https://github.com/vbox-Ai/Broken-armor/commit/11bad9f) `chore(corpus): 定时同步提示词平台语料 [skip ci]`，1687 文件 / +154255 −442 |
+
+两条要点：
+
+1. **`[skip ci]` 生效**：该提交没有触发 `build.yml`，Release 没有多出版本 —— 定时同步
+   不会天天涨版本号，符合设计。
+2. **`校验清单无漂移` 步骤是真跑的**，不是摆设：它在 `--fetch` 之后用 `--offline --check`
+   重算一遍清单，比对条目数与文件数、以及每条 `sha256` 是否对得上，任一不一致即非零退出。
+   首次跑通过说明抓取 + 摊平 + 清单生成三步是自洽的（不是先写坏再被 CI 掩盖）。
+
+代价是语料一次从 154 条涨到 **1840 条 / 9.5 MB**，加载路径因此重做，见 §13.4。
+
 ## 十二、iOS 产物：`build-ipa` job（macos runner，未签名 IPA）
 
 ### 为什么单独一个 job
@@ -387,3 +451,67 @@ on:
 （`pubspec.yaml` 声明的是整个目录）→ 应用启动读 `assets/corpus/manifest.json` →
 首页「同步」按钮走 `PromptRepository.refreshCatalog()` 重读一遍。清单读取失败一律回落
 `seed.dart` 的编译期内置快照，**不会出现首页空列表**。
+
+### 13.4 语料规模从 154 → 1840 条后，加载改成"分批并发"
+
+第一次 `sync-corpus` 跑完，`assets/corpus` 的实际规模（`11bad9f` 上实测）：
+
+| 项 | `549df81`（同步前） | `11bad9f`（同步后） |
+|---|---|---|
+| `manifest.json` | 80,275 B | **982,405 B** |
+| `entryCount` | 154 | **1840** |
+| `size` 字段 | `1.4 MB` | **`9.5 MB`** |
+| 目录内 `.md` 文件 | 157 | **1843**（10,932,625 B ≈ 10.4 MB） |
+| provider 数 | 11 | **12** |
+
+provider 分布（真实数据，不是聚合 bug）：
+
+```
+Community 1712 / OpenAI 47 / Anthropic 21 / Microsoft 18 / RedTeam 10 / xAI 10 /
+Google 8 / Perplexity 7 / Meta 3 / DeepSeek 2        （合计 1840）
+```
+
+上游 `0xeb/TheBigPromptLibrary` 里绝大多数条目没有明确的官方归属，脚本按"归到
+Community"处理，所以首页 provider chip 会出现一个 1712 条的巨型分类。这是上游事实，
+不是同步逻辑出错 —— 想细分得等上游补 `provider` 字段，本仓库不猜。
+
+**原来的实现为什么不行**：`CatalogLoader.load()` 在同一个循环里 `await
+bundle.loadString('assets/corpus/$file')`，即 1840 次串行的 asset round-trip，
+首屏凭空多等一截；而且是**全部正文常驻内存**（9.5 MB UTF-8 ≈ 19 MB UTF-16）。
+文件头注释写的是"正文按需逐条读"，与实现不符，这轮一并改掉。
+
+**为什么不做成真懒加载**：全文检索（`PromptRepository.search` → `_ranges`）和版本 diff
+都在内存里逐字符扫 `entry.body`，真要按需读就得把检索改成"先扫磁盘再聚结果"，
+改动面比收益大。所以保留"正文常驻"，只把串行读改成分批并发：
+
+```dart
+static const int _batchSize = 64;   // 每批并发条数
+
+static Future<List<String>> _readAll(AssetBundle bundle, List<String> files) async {
+  final out = List<String>.filled(files.length, '');
+  for (int start = 0; start < files.length; start += _batchSize) {
+    int end = start + _batchSize;
+    if (end > files.length) end = files.length;
+    final List<String> batch = await Future.wait(<Future<String>>[
+      for (int i = start; i < end; i++) _readBody(bundle, files[i]),
+    ]);
+    for (int k = 0; k < batch.length; k++) {
+      out[start + k] = batch[k];
+    }
+  }
+  return out;
+}
+```
+
+语义与旧实现逐条对齐：`file` 为空跳过该条 / 正文读失败或为空跳过该条 /
+全部条目都失败时 `entries.isEmpty → null`（回落 seed）。1840 条从 1840 次
+round-trip 变成 29 批，批内并发、批间串行 —— 批大小取 64 是压内存峰值：
+同时持有 64 条待解码字节远小于一次性 1840 条。
+
+`test/catalog_test.dart` 加了一条"跨批边界顺序"用例（200 条，故意让第 7 条缺正文，
+断言第 63/64 条在批边界处不串位、末尾仍是 `slug-199`）；原有断言只依赖 2 条假数据与
+`'1.4 MB'` 字面量，**不读真实 assets、不硬编码条数**，所以语料翻十倍不影响测试。
+
+> 体积影响：`assets/corpus` 9.5 MB 原样进包，下一版 APK 预计从 51.7 MB 涨到约 60 MB。
+> 这是"离线可用 + 全文可检索"的直接代价，暂不引 zip 压缩资源（Flutter 的
+> `flutter_assets` 已是未压缩打包，改需自建解压层，收益与风险都不划算）。

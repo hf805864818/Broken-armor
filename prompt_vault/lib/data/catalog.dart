@@ -7,8 +7,8 @@ import 'models.dart';
 /// 语料清单快照：`assets/corpus/manifest.json` 的元数据 + 每条的正文。
 ///
 /// 清单由 `tools/sync_prompts.py` 定时生成（CI 见 `.github/workflows/sync-corpus.yml`），
-/// 正文仍是独立的 `.md` 文件 —— 清单只放元数据，正文按需逐条读，
-/// 这样首屏不必解析一个 1.4 MB 的 JSON。
+/// 正文仍是独立的 `.md` 文件：清单只放元数据，正文一次性并发读入内存
+/// （全文检索要求正文常驻内存，见 repository.dart 的检索实现）。
 class CatalogSnapshot {
   const CatalogSnapshot({
     required this.generatedAt,
@@ -32,7 +32,14 @@ abstract final class CatalogLoader {
 
   static const String _dir = 'assets/corpus';
 
-  /// 读清单 + 逐条正文。单条缺失只跳过该条，清单整体缺失返回 `null`。
+  /// 每批并发读取的正文条数。
+  ///
+  /// 上游目录已同步到 1800+ 条 / 9 MB 量级，逐条 `await` 会串起同数量的
+  /// asset round-trip，首屏凭空多等半秒以上；分批并发把这部分压到十几批。
+  /// 批不宜太大：移动端同时持有过多待解码字节会让内存峰值变难看。
+  static const int _batchSize = 64;
+
+  /// 读清单 + 正文。单条缺失只跳过该条，清单整体缺失返回 `null`。
   static Future<CatalogSnapshot?> load(AssetBundle bundle) async {
     try {
       final String raw = await bundle.loadString(manifestPath);
@@ -41,20 +48,25 @@ abstract final class CatalogLoader {
       final Object? list = decoded['entries'];
       if (list is! List) return null;
 
-      final entries = <PromptEntry>[];
+      final items = <Map<String, dynamic>>[];
+      final files = <String>[];
       for (final Object? item in list) {
         if (item is! Map<String, dynamic>) continue;
         final String file = _str(item['file']);
         if (file.isEmpty) continue;
+        items.add(item);
+        files.add(file);
+      }
+      if (files.isEmpty) return null;
 
-        final String body;
-        try {
-          body = await bundle.loadString('$_dir/$file');
-        } catch (_) {
-          continue; // 正文缺失不算致命：其余条目照收
-        }
-        if (body.isEmpty) continue;
+      final List<String> bodies = await _readAll(bundle, files);
 
+      final entries = <PromptEntry>[];
+      for (int i = 0; i < files.length; i++) {
+        final String body = bodies[i];
+        if (body.isEmpty) continue; // 正文缺失不算致命：其余条目照收
+        final Map<String, dynamic> item = items[i];
+        final String file = files[i];
         final String slug = _str(item['slug']);
         entries.add(
           PromptEntry(
@@ -79,6 +91,34 @@ abstract final class CatalogLoader {
       );
     } catch (_) {
       return null;
+    }
+  }
+
+  /// 按 `_batchSize` 分批并发读正文，返回与 `files` 等长、同序的正文列表。
+  static Future<List<String>> _readAll(
+    AssetBundle bundle,
+    List<String> files,
+  ) async {
+    final out = List<String>.filled(files.length, '');
+    for (int start = 0; start < files.length; start += _batchSize) {
+      int end = start + _batchSize;
+      if (end > files.length) end = files.length;
+      final List<String> batch = await Future.wait(<Future<String>>[
+        for (int i = start; i < end; i++) _readBody(bundle, files[i]),
+      ]);
+      for (int k = 0; k < batch.length; k++) {
+        out[start + k] = batch[k];
+      }
+    }
+    return out;
+  }
+
+  /// 单条正文；缺失或读失败一律当空串，由调用方跳过该条。
+  static Future<String> _readBody(AssetBundle bundle, String file) async {
+    try {
+      return await bundle.loadString('$_dir/$file');
+    } catch (_) {
+      return '';
     }
   }
 
