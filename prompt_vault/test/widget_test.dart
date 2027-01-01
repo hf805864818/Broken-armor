@@ -61,8 +61,14 @@ void main() {
     test('种子规模与统计口径一致', () {
       final repo = PromptRepository();
       expect(repo.entries.length, 16);
-      expect(repo.totalEntries, 184);
-      expect(repo.totalProviders, 32);
+      // v1.5：统计口径改为真实条目（之前写死 184 / 32，与 16 条列表对不上）。
+      expect(repo.totalEntries, repo.entries.length);
+      final List<PromptProvider> live = repo.providersLive;
+      expect(
+        live.fold<int>(0, (int sum, PromptProvider p) => sum + p.count),
+        repo.entries.length,
+      );
+      expect(repo.totalProviders, live.where((PromptProvider p) => p.count > 0).length);
       expect(repo.news.length, 6);
       expect(repo.channels.length, 5);
       expect(repo.allTags, isNotEmpty);
@@ -213,13 +219,13 @@ void main() {
 
     final Finder toggles = find.byType(GlassToggle);
     expect(toggles, findsNWidgets(4));
-    // 顺序：同步开 / 仅 Wi-Fi / 触感反馈 / 消息提醒。
+    // 顺序：同步开 / 仅 Wi-Fi / 按键震动 / 消息提醒。
     expect(tester.widget<GlassToggle>(toggles.at(0)).value, isFalse); // 读回 false
     expect(tester.widget<GlassToggle>(toggles.at(1)).value, isTrue); // 默认 true
     expect(tester.widget<GlassToggle>(toggles.at(2)).value, isTrue); // 默认 true
     expect(tester.widget<GlassToggle>(toggles.at(3)).value, isTrue); // 默认 true
 
-    // 拨动触感反馈 → 内存翻转 + 写盘。
+    // 拨动按键震动 → 内存翻转 + 写盘。
     await tester.ensureVisible(toggles.at(2));
     await tester.pump();
     await tester.tap(toggles.at(2));

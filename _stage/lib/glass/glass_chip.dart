@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../core/motion/haptics.dart';
 import '../core/motion/spring.dart';
 import '../core/theme/tokens.dart';
 import '../core/theme/typography.dart';
@@ -541,7 +542,7 @@ Future<void> copyWithFeedback(
   ValueChanged<bool>? onState,
 }) async {
   await Clipboard.setData(ClipboardData(text: text));
-  await HapticFeedback.selectionClick();
+  Haptics.instance.confirm();
   onState?.call(true);
   Timer(const Duration(seconds: 3), () => onState?.call(false));
 }

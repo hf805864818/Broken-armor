@@ -29,6 +29,9 @@ bump 步骤：`NAME=${RAW%%+*}`、`BUILD=${RAW##*+}`、`BUILD=$((BUILD+1))`、`s
 
 要抬主版本：本地把 `version:` 改成 `1.4.0+0` 再 push，下一次 CI 直接产出 `1.4.0+1`。
 
+> v1.5 起 bump job **同时**推进 `prompt_vault/lib/core/app_version.dart` 的两个常量，
+> 详情见第十三节。`pubspec.yaml` 仍是构建参数的唯一真源，`app_version.dart` 是它的镜像。
+
 ## 三、产物
 
 | 产物 | 路径（runner 内） | 发布位置 |
@@ -301,3 +304,86 @@ cd out && zip -qry ../resigned.ipa Payload
 ### 本地不具备的验证
 
 本机没有 macOS、没有 Xcode、没有 Android SDK，所以 `build-ipa` 只能**在 CI 上验证**。本地已验证的部分：`flutter analyze --fatal-infos` 零问题、`flutter test` 27 例全绿、`_stage` 五道 Python 门禁 CLEAN。iOS 编译结论以 Actions run 日志为准。
+
+## 十三、v1.5 新增：版本号双写 + 语料定时同步
+
+### 13.1 版本号为什么变成两处
+
+需求 #11 要「启动时检查更新 + 应用内提示新版本」，判断条件是
+`远端 tag` 与 **应用自己认为的版本** 比大小。应用不能读 `pubspec.yaml`（不在包里），
+只能在编译期把版本烧成常量：
+
+```dart
+// prompt_vault/lib/core/app_version.dart
+const String kAppVersion = '1.3.0';
+const int kAppBuild = 46;
+```
+
+这就产生两处需要保持一致的地方。如果只自增 `pubspec.yaml`，APK 的 `versionName`/`versionCode`
+变了、但 `kAppVersion` 还是旧值 → **装完新版，应用仍然认为自己是旧版，一直提示有更新**。
+所以 `bump` job 在同一次提交里同时写两处：
+
+```bash
+sed -i "s|^version: .*|version: ${NAME}+${NEXT}|" pubspec.yaml
+sed -i "s|^const String kAppVersion = .*|const String kAppVersion = '${NAME}';|" lib/core/app_version.dart
+sed -i "s|^const int kAppBuild = .*|const int kAppBuild = ${NEXT};|" lib/core/app_version.dart
+grep -q "^const String kAppVersion = '${NAME}';" lib/core/app_version.dart
+grep -q "^const int kAppBuild = ${NEXT};" lib/core/app_version.dart
+```
+
+四条 `sed` 后面跟两条 `grep -q` 是**兜底断言**：`sed` 匹配不到时是静默不报错的，
+`grep` 一旦失配就让 job 立刻红，而不是把「版本号没同步」的包发出去。
+提交时两个文件一起 add：
+
+```bash
+git add prompt_vault/pubspec.yaml prompt_vault/lib/core/app_version.dart
+```
+
+**约束**：`kAppVersion` / `kAppBuild` 必须写在**行首**、`const` 起句，
+`sed` 的 `^const ...` 才能精确命中。改缩进（比如挪进 `class` 内部加两个空格）会让
+两条 `sed` 全部失配 → 两条 `grep` 立刻失败。要动结构就先改这两行 `sed`。
+
+`kUpdateApiUrl` 指向 `https://api.github.com/repos/vbox-Ai/Broken-armor/releases/latest`，
+所以 **release 必须先由 `release` job 建好**，应用才查得到；查不到时（未发布 / 网络不通）
+门禁静默返回，不打扰用户。
+
+### 13.2 应用内检查更新的三条行为
+
+| 入口 | 节流 | 失败表现 |
+|---|---|---|
+| 启动（`RootShell` post-frame） | `update.lastCheck` 24 小时内不重复查 | 完全静默 |
+| 设置页「检查更新」（chevron 行） | `force: true`，无视节流与「跳过本版」 | 弹「检查更新失败，请稍后再试」 |
+| 「跳过本版」 | 落 `update.skippedTag` = 当前 tag | 下次启动不再提示该版；force 仍会提示 |
+
+`UpdateGate.armed` 默认 `false`，只有 `main()` 里置 `true`；测试里保持 `false`，
+否则真 `HttpClient` 的连接会让 `pumpAndSettle` 一直等下去（这也是把它做成可关的原因）。
+
+### 13.3 `sync-corpus.yml`：语料定时同步
+
+```yaml
+on:
+  schedule:
+    - cron: "17 3 * * *"     # UTC 03:17 = CST 11:17
+  workflow_dispatch:
+```
+
+| 步骤 | 命令 | 作用 |
+|---|---|---|
+| 检出 | `actions/checkout`（`fetch-depth: 0`） | 需要完整历史才能干净地 push |
+| 抓取 | `python tools/sync_prompts.py --fetch --write` | 拉上游 → 摊平成 `prompt_vault/assets/corpus/*.md` → 重生成 `manifest.json` |
+| 防漂移 | `python tools/sync_prompts.py --offline --check` | 只读校验：清单与目录里的 `.md` 是否一一对应，防止写出半套语料 |
+| 提交 | 无变化 `exit 0`；有变化 commit + push | 提交信息带 **`[skip ci]`** |
+
+三条要点：
+
+1. **`[skip ci]` 是必须的**。这个 workflow 自己 push 到 `main`，不加标记就会触发 `build.yml`
+   再出一版 Release —— 每天一版，版本号天天涨。
+2. **脚本在仓库根 `tools/`，不在 `prompt_vault/tools/`**。`tools/` 之前是未跟踪目录，
+   第一次推送时必须一起 add，否则 CI 里 `python tools/sync_prompts.py` 直接 `No such file`。
+3. **`__pycache__` 不入库**。本地跑过脚本会在 `tools/` 下生成它，
+   `git add -A` 会顺手带上；提交前删目录或 `git rm -r --cached tools/__pycache__`。
+
+语料进包的链路：CI 提交 `assets/corpus` → 下一次 `build.yml` 编译时它已在 `assets/` 里
+（`pubspec.yaml` 声明的是整个目录）→ 应用启动读 `assets/corpus/manifest.json` →
+首页「同步」按钮走 `PromptRepository.refreshCatalog()` 重读一遍。清单读取失败一律回落
+`seed.dart` 的编译期内置快照，**不会出现首页空列表**。

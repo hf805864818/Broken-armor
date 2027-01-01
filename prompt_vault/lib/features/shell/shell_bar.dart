@@ -1,13 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/motion/spring.dart';
+import '../../core/motion/haptics.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../core/util/design_scale.dart';
 import '../../glass/glass_surface.dart';
 import '../../l10n/gen/app_localizations.dart';
 
-/// 底部浮动导航：左玻璃条（4 tab）+ 24 缝 + 右搜索球 112（§14.1 屏 01）。
+/// 底部浮动导航：左玻璃条（4 tab）+ 12 缝 + 右搜索球 78（§14.1 屏 01）。
+/// v1.5：整体收紧 —— 外边距 14 / 内 padding 6·6 / 条高 58 / 缝 12 / 球 78，留出更大内容区。
 class ShellBar extends StatelessWidget {
   const ShellBar({
     super.key,
@@ -44,7 +46,7 @@ class ShellBar extends StatelessWidget {
         duration: Dur.dock,
         opacity: hidden ? 0 : 1,
         child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(24 * s, 0, 24 * s, bottomInset + 18 * s),
+          padding: EdgeInsetsDirectional.fromSTEB(14 * s, 0, 14 * s, bottomInset + 12 * s),
           child: Row(
             children: <Widget>[
               Expanded(
@@ -54,9 +56,9 @@ class ShellBar extends StatelessWidget {
                   tint: t.glassTintDock,
                   borderColor: t.border,
                   highlightSide: GlassHighlight.top,
-                  padding: EdgeInsetsDirectional.symmetric(horizontal: 8 * s, vertical: 10 * s),
+                  padding: EdgeInsetsDirectional.symmetric(horizontal: 6 * s, vertical: 6 * s),
                   child: SizedBox(
-                    height: 76 * s,
+                    height: 58 * s,
                     child: Row(
                       children: <Widget>[
                         for (var i = 0; i < items.length; i++)
@@ -73,7 +75,7 @@ class ShellBar extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(width: 24 * s),
+              SizedBox(width: 12 * s),
               _SearchOrb(onTap: onSearch),
             ],
           ),
@@ -111,6 +113,8 @@ class _NavItem extends StatelessWidget {
 
     return Pressable(
       onTap: onTap,
+      // 切 tab 只给最轻的一下；已经选中的那颗不震，避免连点嗡嗡响（F-52）。
+      haptic: selected ? HapticRole.none : HapticRole.select,
       child: AnimatedContainer(
         duration: Dur.tab,
         curve: Curves2.tab,
@@ -124,7 +128,7 @@ class _NavItem extends StatelessWidget {
             Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
-                Icon(selected ? spec.active : spec.idle, size: 26 * s, color: color),
+                Icon(selected ? spec.active : spec.idle, size: 24 * s, color: color),
                 if (unreadDot)
                   PositionedDirectional(
                     top: -2 * s,
@@ -137,7 +141,7 @@ class _NavItem extends StatelessWidget {
                   ),
               ],
             ),
-            SizedBox(height: 4 * s),
+            SizedBox(height: 3 * s),
             Text(
               spec.label,
               maxLines: 1,
@@ -153,7 +157,7 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// 搜索球：112×112 圆形玻璃 + mint 光晕。
+/// 搜索球：78×78 圆形玻璃 + mint 光晕。
 class _SearchOrb extends StatelessWidget {
   const _SearchOrb({required this.onTap});
 
@@ -167,8 +171,8 @@ class _SearchOrb extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       child: Container(
-        width: 112 * s,
-        height: 112 * s,
+        width: 78 * s,
+        height: 78 * s,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: LinearGradient(
@@ -188,7 +192,7 @@ class _SearchOrb extends StatelessWidget {
             ),
           ],
         ),
-        child: Icon(Icons.search_rounded, size: 44 * s, color: t.ink),
+        child: Icon(Icons.search_rounded, size: 34 * s, color: t.ink),
       ),
     );
   }

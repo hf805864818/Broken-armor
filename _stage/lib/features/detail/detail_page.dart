@@ -69,6 +69,8 @@ class _DetailPageState extends State<DetailPage> {
     final l = AppL10n.of(context);
     final repo = RepoScope.of(context);
     final entry = repo.bySlug(widget.slug);
+    final double topInset = MediaQuery.paddingOf(context).top;
+    final double bottomInset = MediaQuery.paddingOf(context).bottom;
 
     if (entry == null) {
       return Scaffold(
@@ -99,7 +101,7 @@ class _DetailPageState extends State<DetailPage> {
                   child: Padding(
                     padding: EdgeInsetsDirectional.fromSTEB(
                       40 * s,
-                      96 * s,
+                      topInset + 78 * s,
                       40 * s,
                       0,
                     ),
@@ -139,12 +141,24 @@ class _DetailPageState extends State<DetailPage> {
                     ),
                   ),
                 ),
-                SliverToBoxAdapter(child: ProvenanceRow(entry: entry)),
-                SliverToBoxAdapter(child: SizedBox(height: 140 * s)),
+                // 正文之后的来源卡：正文短时沉到底部操作条上方，
+                // 正文长于视口时 Spacer 收成 0，来源卡紧跟正文 22*s。
+                // 尾部留出 BottomActions 的高度（18*s 外边距 + 72*s 条高 + 18*s 呼吸）。
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      const Spacer(),
+                      ProvenanceRow(entry: entry),
+                      SizedBox(height: bottomInset + 108 * s),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
-          // 顶部固定栏：返回 / 收藏 / 复制
+          // 顶部固定栏：收藏 / 复制（返回交左侧边缘右滑手势）
           PositionedDirectional(
             top: 0,
             start: 0,
@@ -153,7 +167,6 @@ class _DetailPageState extends State<DetailPage> {
               starred: entry.starred,
               copied: _copied,
               copiedLabel: l.commonCopied,
-              onBack: () => Navigator.of(context).maybePop(),
               onStar: () => repo.toggleStar(entry.slug),
               onCopy: () => _copy(entry),
             ),
@@ -183,7 +196,6 @@ class _TopBar extends StatelessWidget {
     required this.starred,
     required this.copied,
     required this.copiedLabel,
-    required this.onBack,
     required this.onStar,
     required this.onCopy,
   });
@@ -191,7 +203,6 @@ class _TopBar extends StatelessWidget {
   final bool starred;
   final bool copied;
   final String copiedLabel;
-  final VoidCallback onBack;
   final VoidCallback onStar;
   final VoidCallback onCopy;
 
@@ -205,11 +216,6 @@ class _TopBar extends StatelessWidget {
       padding: EdgeInsetsDirectional.fromSTEB(24 * s, topInset + 10 * s, 24 * s, 0),
       child: Row(
         children: <Widget>[
-          GlassIconButton(
-            icon: Icons.arrow_back_rounded,
-            size: 48 * s,
-            onTap: onBack,
-          ),
           const Spacer(),
           CopiedPill(show: copied, label: copiedLabel),
           SizedBox(width: 10 * s),

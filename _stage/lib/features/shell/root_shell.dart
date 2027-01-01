@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/tokens.dart';
@@ -10,6 +12,7 @@ import '../home/home_page.dart';
 import '../news/news_page.dart';
 import '../search/search_overlay.dart';
 import '../settings/settings_page.dart';
+import '../update/update_gate.dart';
 import 'shell_bar.dart';
 
 /// 4 tab 外壳：IndexedStack 保滚动位置，底栏与搜索浮层叠在最上层（§14.1）。
@@ -25,6 +28,17 @@ class RootShell extends StatefulWidget {
 class _RootShellState extends State<RootShell> with SingleTickerProviderStateMixin {
   late int _index = widget.initialIndex.clamp(0, 3);
   bool _searchOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // 首帧之后再查更新：此时 Overlay / ScaffoldMessenger 已挂好，
+    // 有新版会直接弹层；无网或已是最新则什么都不发生。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(UpdateGate.check(context));
+    });
+  }
 
   void _select(int i) {
     if (i == _index) return;

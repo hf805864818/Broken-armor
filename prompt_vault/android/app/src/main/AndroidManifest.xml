@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
         android:label="prompt_vault"
         android:name="${applicationName}"
@@ -30,6 +32,18 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- 需求 #11：把下载的 apk 从应用私有缓存安全地交给系统安装器。
+             authority 必须与 MainActivity 里 FileProvider.getUriForFile 的
+             "$packageName.fileprovider" 一致。 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

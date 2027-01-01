@@ -14,7 +14,9 @@ class FontScaleController extends ChangeNotifier {
   static const double min = 0.85;
   static const double max = 1.40;
   static const double step = 0.05;
-  static const double def = 1.0;
+  /// 默认倍率 110%：v1.5 起正文基准字号上调一档（用户反馈「默认字体太小」）。
+  /// 必须落在 `min + n * step` 网格上，否则 `_normalize` 会把它吸到相邻档，`isDefault` 失效。
+  static const double def = 1.10;
 
   /// 滑块档数：0.85 → 1.40 每档 0.05，共 11 段。
   static int get divisions => ((max - min) / step).round();
@@ -23,7 +25,7 @@ class FontScaleController extends ChangeNotifier {
 
   double get scale => _scale;
 
-  /// 1.00 → 100，显示用。
+  /// 1.10 → 110，显示用。
   int get percent => (_scale * 100).round();
 
   /// 是否为默认倍率（浮点容差比较）。
@@ -46,7 +48,7 @@ class FontScaleController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 恢复 100%。
+  /// 恢复默认倍率（110%）。
   void reset() => stepTo(def);
 }
 

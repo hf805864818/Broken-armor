@@ -12,11 +12,15 @@ class ProviderChipRow extends StatefulWidget {
   const ProviderChipRow({
     super.key,
     required this.providers,
+    required this.total,
     required this.selected,
     required this.onSelect,
   });
 
   final List<PromptProvider> providers;
+
+  /// ALL 胶囊的计数 = 全部条目数（v1.5 补：之前 ALL 没有数字，也没有总数）。
+  final int total;
   final String? selected;
   final ValueChanged<String?> onSelect;
 
@@ -37,6 +41,11 @@ class _ProviderChipRowState extends State<ProviderChipRow> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final s = context.s;
+    // 只展示真有条目的提供方：count == 0 的 chip 点下去是空列表，属于噪音。
+    final shown = <PromptProvider>[
+      for (final PromptProvider p in widget.providers)
+        if (p.count > 0) p,
+    ];
 
     return SizedBox(
       height: 44 * s,
@@ -45,13 +54,14 @@ class _ProviderChipRowState extends State<ProviderChipRow> {
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
         padding: EdgeInsetsDirectional.fromSTEB(40 * s, 0, 40 * s, 0),
-        itemCount: widget.providers.length + 1,
+        itemCount: shown.length + 1,
         separatorBuilder: (BuildContext context, int i) => SizedBox(width: 10 * s),
         itemBuilder: (BuildContext context, int i) {
           if (i == 0) {
             final on = widget.selected == null;
             return GlassChip(
               label: 'ALL',
+              count: widget.total,
               height: 44 * s,
               radius: R.pill * s,
               color: t.mint,
@@ -59,7 +69,7 @@ class _ProviderChipRowState extends State<ProviderChipRow> {
               onTap: () => widget.onSelect(null),
             );
           }
-          final p = widget.providers[i - 1];
+          final p = shown[i - 1];
           final on = widget.selected == p.id;
           final accent = _accentFor(t, p.colorKey);
           return GlassChip(

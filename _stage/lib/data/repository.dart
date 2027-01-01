@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 
 import '../core/util/diff.dart';
+import 'catalog.dart';
 import 'models.dart';
 import 'seed.dart';
 
@@ -17,19 +19,92 @@ class PromptRepository extends ChangeNotifier {
         _news = List<NewsItem>.of(news ?? seedNews),
         channels = List<NewsChannel>.of(channels ?? seedNewsChannels);
 
-  final List<PromptEntry> _entries;
+  List<PromptEntry> _entries;
   final List<NewsItem> _news;
 
   final List<PromptProvider> providers;
   List<NewsChannel> channels;
 
   /// 首屏统计（写死真源，M2 由 manifest 生成）。
-  int get totalEntries => kTotalEntries;
-  int get totalProviders => kTotalProviders;
-  String get corpusSize => kCorpusSize;
-  String get lastSync => '2026-01-12 06:12';
+  /// v1.5：统计口径改为「真实条目数」，不再用 `seed.dart` 里写死的 184 / 32。
+  /// 之前 statCard 显示 184 而列表只有 16 条，chip 计数又取自写死的 count，三处全不一致。
+  int get totalEntries => _entries.length;
+  int get totalProviders => providersLive.where((PromptProvider p) => p.count > 0).length;
+  String get corpusSize => _corpusSize ?? kCorpusSize;
+  String get lastSync => _lastSync ?? '2026-01-12 06:12';
+
+  /// 最近一次成功同步的时间（来自清单 `generatedAt`）；未同步过时走 seed 常量。
+  String? _lastSync;
+
+  /// 语料体量（来自清单 `size`）。
+  String? _corpusSize;
+
+  /// 提供方胶囊的实时计数：按 `_entries` 里真实出现的 provider 名聚合。
+  ///
+  /// 排序：条目数降序，同数保持 `providers` 原序（Dart 的 sort 不稳定，用下标兜底）。
+  /// 语料里出现但提供方目录未登记的名字追加到末尾，保证它也能被选中过滤。
+  List<PromptProvider> get providersLive {
+    final counts = <String, int>{};
+    for (final e in _entries) {
+      counts[e.provider] = (counts[e.provider] ?? 0) + 1;
+    }
+    final out = <PromptProvider>[];
+    for (final p in providers) {
+      out.add(PromptProvider(
+        id: p.id,
+        name: p.name,
+        count: counts.remove(p.name) ?? 0,
+        colorKey: p.colorKey,
+      ));
+    }
+    final extra = counts.keys.toList()..sort();
+    for (final name in extra) {
+      out.add(PromptProvider(
+        id: _slugOf(name),
+        name: name,
+        count: counts[name]!,
+        colorKey: 'mint',
+      ));
+    }
+    final order = <String, int>{
+      for (var i = 0; i < out.length; i++) out[i].id: i,
+    };
+    out.sort((PromptProvider a, PromptProvider b) {
+      final int c = b.count.compareTo(a.count);
+      return c != 0 ? c : order[a.id]!.compareTo(order[b.id]!);
+    });
+    return List<PromptProvider>.unmodifiable(out);
+  }
 
   List<PromptEntry> get entries => List<PromptEntry>.unmodifiable(_entries);
+
+  // ── 语料同步（需求 #7）──────────────────────────────────────────────────
+
+  /// 从资源清单重载语料。
+  ///
+  /// 返回 `false` 表示清单缺失或解析失败 —— 此时内存里的语料**原样保留**，
+  /// 不把用户手上能看的东西换成空列表。
+  Future<bool> refreshCatalog({AssetBundle? bundle}) async {
+    final CatalogSnapshot? snapshot =
+        await CatalogLoader.load(bundle ?? rootBundle);
+    if (snapshot == null || snapshot.entries.isEmpty) return false;
+    applyCatalog(snapshot);
+    return true;
+  }
+
+  /// 用清单快照整体替换语料，收藏 / 置顶按 slug 迁移过去。
+  void applyCatalog(CatalogSnapshot snapshot) {
+    final marks = <String, (bool, bool)>{
+      for (final PromptEntry e in _entries) e.slug: (e.starred, e.pinned),
+    };
+    _entries = snapshot.entries.map((PromptEntry e) {
+      final mark = marks[e.slug];
+      return mark == null ? e : e.copyWith(starred: mark.$1, pinned: mark.$2);
+    }).toList();
+    if (snapshot.generatedAt.isNotEmpty) _lastSync = snapshot.generatedAt;
+    if (snapshot.size.isNotEmpty) _corpusSize = snapshot.size;
+    notifyListeners();
+  }
 
   List<PromptEntry> get pinnedEntries =>
       _entries.where((PromptEntry e) => e.pinned).toList(growable: false);
@@ -237,6 +312,15 @@ class PromptRepository extends ChangeNotifier {
     }
     return out;
   }
+}
+
+/// 把任意提供方名压成稳定 id（小写、非字母数字折叠成 `-`）；空名兜底 `other`。
+String _slugOf(String name) {
+  final s = name
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+  return s.isEmpty ? 'other' : s;
 }
 
 /// 作用域：`RepoScope.of(context)` 拿仓库，页面据此重建。

@@ -28,9 +28,16 @@ class _HomePageState extends State<HomePage> {
   Future<void> _sync() async {
     if (_syncing) return;
     setState(() => _syncing = true);
-    await Future<void>.delayed(const Duration(milliseconds: 900));
+    // 真同步：#7 的定时抓取把语料写进 assets/corpus，这里重新读一遍清单。
+    final repo = RepoScope.read(context);
+    final bool ok = await repo.refreshCatalog();
     if (!mounted) return;
     setState(() => _syncing = false);
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('同步失败，继续使用本地语料')),
+      );
+    }
   }
 
   @override
@@ -40,14 +47,18 @@ class _HomePageState extends State<HomePage> {
     final l = AppL10n.of(context);
     final repo = RepoScope.of(context);
 
-    final selectedName = _providerId == null
-        ? null
-        : repo.providers
-            .firstWhere(
-              (PromptProvider p) => p.id == _providerId,
-              orElse: () => repo.providers.first,
-            )
-            .name;
+    // 胶囊计数与列表过滤同源：都用 providersLive（按真实条目聚合），
+    // 这样「chip 上的数字 == 点它之后两个 Section 加起来的条数」。
+    final live = repo.providersLive;
+    String? selectedName;
+    if (_providerId != null) {
+      for (final PromptProvider p in live) {
+        if (p.id == _providerId) {
+          selectedName = p.name;
+          break;
+        }
+      }
+    }
 
     final recent = <PromptEntry>[
       for (final e in repo.recentEntries)
@@ -76,7 +87,8 @@ class _HomePageState extends State<HomePage> {
         SliverToBoxAdapter(child: SizedBox(height: 26 * s)),
         SliverToBoxAdapter(
           child: ProviderChipRow(
-            providers: repo.providers,
+            providers: live,
+            total: repo.totalEntries,
             selected: _providerId,
             onSelect: (String? id) => setState(() => _providerId = id),
           ),
@@ -90,7 +102,8 @@ class _HomePageState extends State<HomePage> {
         ),
         SliverToBoxAdapter(child: SizedBox(height: 14 * s)),
         SliverList.builder(
-          itemCount: recent.take(4).length,
+          // 口径统一：Header 上的数字就是这里实际渲染的条数（之前 Header 报 6、只画 4 条）。
+          itemCount: recent.length,
           itemBuilder: (BuildContext context, int i) {
             final e = recent[i];
             return StaggerIn(

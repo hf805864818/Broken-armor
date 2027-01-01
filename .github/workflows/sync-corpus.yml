@@ -1,0 +1,48 @@
+name: sync-corpus
+
+# 需求 #7：定时抓取提示词平台 → 摊平进 assets/corpus → 重生成 manifest.json。
+# App 首启与「同步」按钮读的是同一份 manifest，所以这里一更新，装新包即生效。
+# commit 带 [skip ci]：不让语料同步反过来触发一次完整构建。
+on:
+  schedule:
+    - cron: "17 3 * * *"   # 每日 03:17 UTC / 11:17 CST
+  workflow_dispatch:
+
+concurrency:
+  group: sync-corpus
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    name: fetch + normalize + manifest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 抓取上游并同步语料
+        run: python tools/sync_prompts.py --fetch --write
+
+      - name: 校验清单无漂移
+        run: python tools/sync_prompts.py --offline --check
+
+      - name: 提交变更
+        run: |
+          set -uo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -z "$(git status --porcelain -- prompt_vault/assets/corpus)" ]; then
+            echo "语料无变化，跳过提交"
+            exit 0
+          fi
+          git add prompt_vault/assets/corpus
+          git commit -m "chore(corpus): 定时同步提示词平台语料 [skip ci]"
+          git push

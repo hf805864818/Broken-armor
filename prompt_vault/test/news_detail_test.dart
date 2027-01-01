@@ -60,11 +60,12 @@ Widget _pageHarness(
 
 void main() {
   group('FontScaleController', () {
-    test('默认 1.00，档位 11 段', () {
+    test('默认 1.10，档位 11 段', () {
       final c = FontScaleController(null);
 
-      expect(c.scale, 1.0);
-      expect(c.percent, 100);
+      // v1.5：默认倍率上调到 110%（用户反馈默认字号太小）。
+      expect(c.scale, 1.1);
+      expect(c.percent, 110);
       expect(c.isDefault, isTrue);
       expect(FontScaleController.divisions, 11);
     });
@@ -82,11 +83,11 @@ void main() {
     });
 
     test('NaN / Infinity 回落默认值', () {
-      expect(FontScaleController(double.nan).scale, 1.0);
-      expect(FontScaleController(double.infinity).scale, 1.0);
+      expect(FontScaleController(double.nan).scale, 1.1);
+      expect(FontScaleController(double.infinity).scale, 1.1);
     });
 
-    test('stepTo 值变化才通知，reset 回 1.00', () {
+    test('stepTo 值变化才通知，reset 回 1.10', () {
       final c = FontScaleController(null);
       int hits = 0;
       c.addListener(() => hits++);
@@ -100,7 +101,7 @@ void main() {
       expect(hits, 1);
 
       c.reset();
-      expect(c.scale, 1.0);
+      expect(c.scale, 1.1);
       expect(hits, 2);
     });
   });
@@ -229,7 +230,7 @@ void main() {
 
     TextScaler scaler() =>
         MediaQuery.textScalerOf(tester.element(find.byType(RootShell)));
-    expect(scaler().scale(10), 10);
+    expect(scaler().scale(10), 11);
 
     fontScale.stepTo(1.2);
     await tester.pump();
@@ -263,7 +264,7 @@ void main() {
 
     final Finder slider = find.byType(Slider);
     expect(slider, findsWidgets);
-    expect(tester.widget<Slider>(slider.first).value, 1.0);
+    expect(tester.widget<Slider>(slider.first).value, 1.1);
     expect(tester.widget<Slider>(slider.first).divisions, 11);
 
     tester.widget<Slider>(slider.first).onChanged!(1.15);

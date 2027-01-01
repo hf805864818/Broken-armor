@@ -90,7 +90,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     rose: Color(0xFFFF6E86),
     teal: Color(0xFF40CEC8),
     glassTint: Color(0x0DFFFFFF), // 13/255
-    glassTintDock: Color(0x1AFFFFFF), // 26/255
+    glassTintDock: Color(0x12FFFFFF), // 18/255（v1.5 更透，透出极光底色）
     border: Color(0x30FFFFFF), // 48/255
     spec: Color(0x2EFFFFFF), // 46/255
     shadow: <BoxShadow>[
@@ -101,7 +101,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     glowAmber: Color(0x1AFFB254), // 26/255
     glowAzure: Color(0x1E589EFF), // 30/255
     blurCard: 16,
-    blurDock: 24,
+    blurDock: 14,
   );
 
   static const AppTokens light = AppTokens(
@@ -122,7 +122,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     rose: Color(0xFFD63E58),
     teal: Color(0xFF149C98),
     glassTint: Color(0xB8FFFFFF), // 150/255 + 34/255（§7.9①）
-    glassTintDock: Color(0xE0FFFFFF), // 190/255 + 34/255
+    glassTintDock: Color(0xBCFFFFFF), // 188/255（v1.5 更透，透出极光底色）
     border: Color(0xCCFFFFFF), // 225/255
     spec: Color(0x96FFFFFF), // 150/255
     shadow: <BoxShadow>[
@@ -133,7 +133,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     glowAmber: Color(0x3AFFB254), // 58/255
     glowAzure: Color(0x3E589EFF), // 62/255
     blurCard: 16,
-    blurDock: 24,
+    blurDock: 14,
   );
 
   @override
@@ -247,7 +247,7 @@ abstract final class R {
 /// 设计稿模糊半径（不随 s 缩放，模糊是物理量）。
 abstract final class Blur {
   static const double card = 16;
-  static const double dock = 24;
+  static const double dock = 14;
   static const double orb = 24;
   static const double sheet = 24;
   static const double scrim = 18;

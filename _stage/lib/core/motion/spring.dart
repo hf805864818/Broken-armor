@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 
+import 'haptics.dart';
+
 /// 弹簧物理（开发文档 §7.6）：stiffness 320 / damping 24 / mass 1。
 abstract final class Spring {
   static const SpringDescription desc =
@@ -47,6 +49,7 @@ class Pressable extends StatefulWidget {
     this.onLongPress,
     this.scale = 0.975,
     this.behavior = HitTestBehavior.opaque,
+    this.haptic = HapticRole.tap,
   });
 
   final Widget child;
@@ -54,6 +57,7 @@ class Pressable extends StatefulWidget {
   final VoidCallback? onLongPress;
   final double scale;
   final HitTestBehavior behavior;
+  final HapticRole haptic;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -67,6 +71,18 @@ class _PressableState extends State<Pressable> {
     setState(() => _down = v);
   }
 
+  /// 先给手感再执行动作：动作里可能立刻换页，换页那帧再震会漏。
+  void _fire(VoidCallback action) {
+    if (widget.haptic == HapticRole.select) {
+      Haptics.instance.select();
+    } else if (widget.haptic == HapticRole.tap) {
+      Haptics.instance.tap();
+    } else if (widget.haptic == HapticRole.confirm) {
+      Haptics.instance.confirm();
+    }
+    action();
+  }
+
   @override
   Widget build(BuildContext context) {
     final interactive = widget.onTap != null || widget.onLongPress != null;
@@ -76,8 +92,9 @@ class _PressableState extends State<Pressable> {
       onTapDown: (_) => _set(true),
       onTapCancel: () => _set(false),
       onTapUp: (_) => _set(false),
-      onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
+      onTap: widget.onTap == null ? null : () => _fire(widget.onTap!),
+      onLongPress:
+          widget.onLongPress == null ? null : () => _fire(widget.onLongPress!),
       child: AnimatedScale(
         scale: _down ? widget.scale : 1.0,
         duration: Dur.press,

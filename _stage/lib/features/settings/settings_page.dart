@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/app_version.dart';
 import '../../core/links.dart';
 import '../../core/l10n/locale_controller.dart';
+import '../../core/motion/haptics.dart';
 import '../../core/theme/font_scale_controller.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/theme/tokens.dart';
@@ -17,6 +18,8 @@ import '../../data/repository.dart';
 import '../../glass/glass_chip.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../shell/root_shell.dart';
+import '../update/update_gate.dart';
+import 'widgets/haptic_sheet.dart';
 import 'widgets/language_sheet.dart';
 import 'widgets/qq_group_sheet.dart';
 
@@ -55,6 +58,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _restore() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
+    // 全局单例同步一次：首屏到设置页之间的按键也该按用户的档位震。
+    Haptics.instance.bind(prefs);
     setState(() {
       _prefs = prefs;
       _syncOnStart = prefs.getBool(kSyncOnStart) ?? true;
@@ -95,7 +100,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final l = AppL10n.of(context);
     final payload = <String>[
       'app=prompt_vault',
-      'version=1.3.0+42',
+      'version=$kAppVersion+$kAppBuild',
       'entries=${repo.totalEntries}',
       'providers=${repo.totalProviders}',
       'corpus=${repo.corpusSize}',
@@ -121,11 +126,11 @@ class _SettingsPageState extends State<SettingsPage> {
     for (final NewsChannel ch in repo.channels) {
       repo.markChannelRead(ch.id);
     }
-    HapticFeedback.selectionClick();
+    Haptics.instance.confirm();
   }
 
   void _clearCache() {
-    HapticFeedback.selectionClick();
+    Haptics.instance.confirm();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
@@ -148,7 +153,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final locale = LocaleScope.of(context);
     final theme = ThemeScope.of(context);
     final fontScale = FontScaleScope.of(context);
-    final versionLine = l.settingsVersionLine('1.3.0', 42);
+    final versionLine = l.settingsVersionLine(kAppVersion, kAppBuild);
 
     return CustomScrollView(
       slivers: <Widget>[
@@ -202,7 +207,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 valueText: repo.lastSync,
                 accent: t.mint,
                 onTap: () {
-                  HapticFeedback.selectionClick();
+                  Haptics.instance.select();
                   setState(() {});
                 },
               ),
@@ -226,7 +231,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   accent: t.violet,
                   value: theme.mode,
                   onChanged: (ThemeMode m) {
-                    HapticFeedback.selectionClick();
+                    Haptics.instance.select();
                     ThemeScope.read(context).select(m);
                   },
                   items: <GlassSegItem<ThemeMode>>[
@@ -263,7 +268,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     FontScaleScope.read(context).stepTo(v);
                   },
                   onReset: () {
-                    HapticFeedback.selectionClick();
+                    Haptics.instance.select();
                     FontScaleScope.read(context).reset();
                   },
                 ),
@@ -287,16 +292,30 @@ class _SettingsPageState extends State<SettingsPage> {
             accent: t.amber,
             children: <Widget>[
               _Row(
-                title: '触感反馈',
+                title: '按键震动',
                 kind: _Kind.toggle,
                 height: 58 * s,
                 value: _haptic,
                 onToggle: (bool v) {
                   setState(() => _haptic = v);
                   _persistBool(kHaptic, v);
-                  if (v) HapticFeedback.selectionClick();
+                  Haptics.instance.setEnabled(v);
+                  if (v) Haptics.instance.select();
                 },
                 accent: t.amber,
+              ),
+              _Row(
+                title: '震动强度',
+                kind: _Kind.chevron,
+                height: 52 * s,
+                valueText: _haptic ? Haptics.instance.level.label : '已关闭',
+                accent: t.amber,
+                onTap: () => showHapticSheet(
+                  context,
+                  onChanged: () {
+                    if (mounted) setState(() {});
+                  },
+                ),
               ),
               _Row(
                 title: '动效强度',
@@ -308,7 +327,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   accent: t.amber,
                   value: _motion,
                   onChanged: (_MotionLevel m) {
-                    HapticFeedback.selectionClick();
+                    Haptics.instance.select();
                     setState(() => _motion = m);
                     _persistMotion(m);
                   },
@@ -359,12 +378,20 @@ class _SettingsPageState extends State<SettingsPage> {
             accent: t.teal,
             children: <Widget>[
               _Row(
-                title: l.settingsVersionLine('1.3.0', 42),
+                title: l.settingsVersionLine(kAppVersion, kAppBuild),
                 kind: _Kind.readonly,
                 height: 72 * s,
-                valueText: '1.3.0 (build 42)',
+                valueText: appVersionLabel,
                 accent: t.teal,
                 dot: t.amber,
+              ),
+              _Row(
+                title: '检查更新',
+                kind: _Kind.chevron,
+                height: 52 * s,
+                valueText: '当前 $kAppVersion',
+                accent: t.teal,
+                onTap: () => UpdateGate.check(context, force: true),
               ),
             ],
           ),
@@ -428,7 +455,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 onTap: () => showLicensePage(
                   context: context,
                   applicationName: l.appTitle,
-                  applicationVersion: '1.3.0 (build 42)',
+                  applicationVersion: appVersionLabel,
                 ),
               ),
             ],

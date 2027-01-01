@@ -52,6 +52,7 @@ class NewsDetailPage extends StatelessWidget {
 
     final NewsItem item = found;
     final double topInset = MediaQuery.paddingOf(context).top;
+    final double bottomInset = MediaQuery.paddingOf(context).bottom;
     final Color accent = switch (item.channel) {
       'telegram' => t.azure,
       'github' => t.violet,
@@ -82,7 +83,7 @@ class NewsDetailPage extends StatelessWidget {
                   child: Padding(
                     padding: EdgeInsetsDirectional.fromSTEB(
                       40 * s,
-                      96 * s,
+                      topInset + 36 * s,
                       40 * s,
                       0,
                     ),
@@ -131,7 +132,25 @@ class NewsDetailPage extends StatelessWidget {
                         ),
                         SizedBox(height: 20 * s),
                         NewsBody(body: body),
-                        SizedBox(height: 26 * s),
+                      ],
+                    ),
+                  ),
+                ),
+                // 正文之后的页脚：正文短时把外链按钮沉到屏幕底部，
+                // 正文长于视口时 Spacer 收成 0，按钮紧跟正文 26*s。
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      40 * s,
+                      26 * s,
+                      40 * s,
+                      bottomInset + 28 * s,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        const Spacer(),
                         if (item.url.isEmpty)
                           Text(l.newsDetailNoLink, style: AppType.note(s, t.dim2))
                         else
@@ -146,31 +165,7 @@ class NewsDetailPage extends StatelessWidget {
                     ),
                   ),
                 ),
-                SliverToBoxAdapter(child: SizedBox(height: 140 * s)),
               ],
-            ),
-          ),
-          PositionedDirectional(
-            top: 0,
-            start: 0,
-            end: 0,
-            child: Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                24 * s,
-                topInset + 10 * s,
-                24 * s,
-                0,
-              ),
-              child: Row(
-                children: <Widget>[
-                  GlassIconButton(
-                    icon: Icons.arrow_back_rounded,
-                    size: 48 * s,
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
-                  const Spacer(),
-                ],
-              ),
             ),
           ),
         ],

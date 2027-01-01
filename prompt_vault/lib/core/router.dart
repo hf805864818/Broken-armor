@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageRoute;
 import 'package:material_ui/material_ui.dart';
 
 import '../features/detail/detail_page.dart';
@@ -44,12 +45,12 @@ abstract final class AppRouter {
     if (name.startsWith('/entry/')) {
       final slug = name.substring('/entry/'.length);
       if (slug.isEmpty) return _page(const RootShell(), settings);
-      return _page(DetailPage(slug: slug), settings);
+      return _detail(DetailPage(slug: slug), settings);
     }
     if (name.startsWith(newsItemPrefix)) {
       final id = name.substring(newsItemPrefix.length);
       if (id.isEmpty) return _page(const RootShell(initialIndex: 1), settings);
-      return _page(NewsDetailPage(id: id), settings);
+      return _detail(NewsDetailPage(id: id), settings);
     }
 
     return _page(const RootShell(), settings);
@@ -80,6 +81,17 @@ abstract final class AppRouter {
           child: FadeTransition(opacity: curved, child: child),
         );
       },
+    );
+  }
+
+  /// 两条详情路由走原生 Cupertino 转场：自带 iOS 左侧边缘右滑返回手势。
+  ///
+  /// tab 之间仍然走 [_page]——四个 tab 是平级替换（`pushReplacementNamed`），
+  /// 整屏横滑会让人误以为是层级跳转。
+  static PageRoute<T> _detail<T>(Widget child, RouteSettings settings) {
+    return CupertinoPageRoute<T>(
+      settings: settings,
+      builder: (BuildContext context) => child,
     );
   }
 

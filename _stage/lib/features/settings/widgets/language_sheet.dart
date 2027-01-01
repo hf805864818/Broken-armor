@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/l10n/locale_controller.dart';
+import '../../../core/motion/haptics.dart';
 import '../../../core/motion/spring.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/theme/typography.dart';
@@ -62,7 +62,7 @@ class LanguageSheet extends StatelessWidget {
                   tag: tag,
                   selected: locale.tag == tag,
                   onTap: () {
-                    HapticFeedback.selectionClick();
+                    Haptics.instance.select();
                     LocaleScope.read(context).select(tag);
                   },
                 ),

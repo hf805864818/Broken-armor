@@ -98,6 +98,12 @@ jobs:
           case "$BUILD" in (''|*[!0-9]*) echo "无法解析 build 号: $RAW"; exit 1;; esac
           NEXT=$((BUILD + 1))
           sed -i "s|^version: .*|version: ${NAME}+${NEXT}|" pubspec.yaml
+          # 需求 #11：应用内「检查更新」比较的是 lib/core/app_version.dart 里的常量，
+          # 必须与 pubspec 同一次提交一起推进，否则装完新版仍会提示有更新。
+          sed -i "s|^const String kAppVersion = .*|const String kAppVersion = '${NAME}';|" lib/core/app_version.dart
+          sed -i "s|^const int kAppBuild = .*|const int kAppBuild = ${NEXT};|" lib/core/app_version.dart
+          grep -q "^const String kAppVersion = '${NAME}';" lib/core/app_version.dart
+          grep -q "^const int kAppBuild = ${NEXT};" lib/core/app_version.dart
           TAG="v${NAME}+${NEXT}"
           {
             echo "version=${NAME}"
@@ -112,7 +118,7 @@ jobs:
           set -euo pipefail
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add prompt_vault/pubspec.yaml
+          git add prompt_vault/pubspec.yaml prompt_vault/lib/core/app_version.dart
           git commit -m "chore(release): ${{ steps.bump.outputs.tag }} [skip ci]"
           git tag -a "${{ steps.bump.outputs.tag }}" -m "release ${{ steps.bump.outputs.tag }}"
           git push origin HEAD:main
@@ -334,4 +340,6 @@ jobs:
             - `*.ipa` 没有 Apple 证书签名，装真机前先自签：
               `unzip prompt-vault-*.ipa && codesign --force --deep --sign - Payload/Runner.app`
             - 版本号由 `prompt_vault/pubspec.yaml` 的 `version:` 行自增而来
-            - 语料：184 条离线提示词快照，零网络依赖
+            - 应用内检查更新（设置页「检查更新」/ 启动静默检查）读取同一个版本号：
+              `prompt_vault/lib/core/app_version.dart` 的 `kAppVersion` / `kAppBuild`
+            - 语料：随包离线提示词快照（条数以 `prompt_vault/assets/corpus/manifest.json` 为准），零网络依赖
