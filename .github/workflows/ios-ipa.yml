@@ -1,0 +1,100 @@
+name: ios-ipa
+
+# 单独产 IPA：macos-latest 池子长期抽不到机器（job cancelled, steps=0），
+# 这里并行铺三个 macOS 镜像池，哪个抢到就用哪个，抢不到的被 cancel 不影响其余。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.50.4
+
+jobs:
+  build-ipa:
+    name: ipa (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-14, macos-13]
+    defaults:
+      run:
+        working-directory: prompt_vault
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: flutter --version
+        run: flutter --version
+
+      - name: pub get
+        env:
+          PUB_HOSTED_URL: "https://pub.flutter-io.cn"
+        run: |
+          set -uo pipefail
+          if flutter pub get; then
+            echo "deps from pub.flutter-io.cn"
+          else
+            echo "::warning::mirror failed, retry pub.dev"
+            rm -f pubspec.lock
+            PUB_HOSTED_URL=https://pub.dev flutter pub get
+          fi
+
+      - name: resolve version
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          RAW=$(awk '/^version:/{print $2; exit}' pubspec.yaml)
+          NAME=${RAW%%+*}
+          BUILD=${RAW##*+}
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          echo "build=${BUILD}" >> "$GITHUB_OUTPUT"
+          echo "version=${NAME}+${BUILD}"
+
+      - name: pod repo
+        run: |
+          set -uo pipefail
+          pod repo add trunk https://cdn.cocoapods.org/ 2>/dev/null || true
+          pod --version || true
+
+      - name: build ios (no codesign)
+        run: |
+          set -euo pipefail
+          flutter config --no-enable-swift-package-manager || true
+          flutter build ios --release --no-codesign \
+            --build-name="${{ steps.ver.outputs.name }}" \
+            --build-number="${{ steps.ver.outputs.build }}"
+
+      - name: package ipa
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${{ steps.ver.outputs.version }}"
+          DIST="$(cd .. && pwd)/dist"
+          mkdir -p "$DIST"
+          APP="build/ios/iphoneos/Runner.app"
+          test -d "$APP"
+          rm -rf build/ios/ipa_stage
+          mkdir -p build/ios/ipa_stage/Payload
+          cp -R "$APP" build/ios/ipa_stage/Payload/
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/ios/ipa_stage/Payload "$DIST/prompt-vault-${VER}.ipa"
+          ls -l "$DIST"
+          unzip -l "$DIST/prompt-vault-${VER}.ipa" | head -20
+
+      - name: upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: prompt-vault-ios-${{ steps.ver.outputs.version }}-${{ matrix.os }}
+          path: dist/*.ipa
+          if-no-files-found: error
+          retention-days: 30
