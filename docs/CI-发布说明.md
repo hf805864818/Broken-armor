@@ -119,3 +119,60 @@ ai-jailbreak-reader/
 ```
 
 `prompt_vault/build/`（79.5 MB）与 `.dart_tool/`（10.8 MB）不入库，已由 `.gitignore` 屏蔽。
+
+
+## 十一、首跑记录（已闭环）
+
+### 第 1 次：verify 失败（已修）
+
+| 项 | 值 |
+|---|---|
+| run | [53086235895](https://github.com/vbox-Ai/Broken-armor/actions/runs/53086235895) |
+| 提交 | `d51aeea` |
+| 结果 | verify **failure**，bump / build / release 全部 skipped |
+| 失败步 | `subosito/flutter-action@v2`（第 4 步） |
+
+日志原文（关键行）：
+
+```text
+04:07:07  curl: (22) The requested URL returned error: 522
+04:07:28  curl: (22) ... 522      （共 6 次，间隔 20~30s）
+04:09:16  ##[error]Process completed with exit code 22
+          duration_ms=148761
+```
+
+根因：workflow 顶层 `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`，runner 在 **Azure eastus2**，取该镜像稳定 522（Cloudflare 回源超时）。SDK 本体拉不下来，后续步骤全 skipped。
+
+### 第 2 次：全链路绿（当前状态）
+
+| 项 | 值 |
+|---|---|
+| run | [53088882433](https://github.com/vbox-Ai/Broken-armor/actions/runs/53088882433) |
+| 提交 | `e25abd8`（去掉镜像 + pub get 双路回退） |
+| 结果 | verify / bump / build / release **全部 success** |
+| 耗时 | 04:32:03 → 04:37:56，**5 分 53 秒** |
+
+各 job 结论：
+
+| job | 结论 |
+|---|---|
+| analyze + test | success（flutter --version / pub get / analyze --fatal-infos / test 全绿） |
+| bump version | success → 产出提交 `aa8bf7d chore(release): v1.3.0+43 [skip ci]` + tag `v1.3.0+43` |
+| build apk | success（build apk / appbundle / collect artifacts / upload artifact） |
+| publish release | success |
+
+**版本自增已验证**：`prompt_vault/pubspec.yaml` 由 `1.3.0+42` → **`1.3.0+43`**（远端 contents API 实读确认），且 `[skip ci]` 未递归触发新 run。
+
+Release 产物（已上线）：
+
+| 资产 | 大小 |
+|---|---|
+| [`prompt-vault-1.3.0+43.apk`](https://github.com/vbox-Ai/Broken-armor/releases/download/v1.3.0%2B43/prompt-vault-1.3.0%2B43.apk) | 50.09 MB |
+| [`prompt-vault-1.3.0+43.aab`](https://github.com/vbox-Ai/Broken-armor/releases/download/v1.3.0%2B43/prompt-vault-1.3.0%2B43.aab) | 49.75 MB |
+
+Release 页：<https://github.com/vbox-Ai/Broken-armor/releases/tag/v1.3.0%2B43>
+
+### 遗留与后续
+
+- APK/AAB 仍是 Flutter **debug 签名**，可安装、不可上架；正式签名见第五节 Secrets 方案（未接）。
+- 第 2 次运行同一 run 内 build job 复用了 flutter-action 缓存，故 5 分 53 秒；冷启动单 job 约 3~4 分钟用于拉 1.42 GiB SDK 归档。
