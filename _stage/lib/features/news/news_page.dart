@@ -12,11 +12,13 @@ import 'widgets/channel_card.dart';
 import 'widgets/news_card.dart';
 import 'widgets/source_chip_bar.dart';
 
-/// 动态页（屏 02）：页头 → 频道条 → 离线提示 → 置顶公告 → 发版产物 → 新闻卡。
+/// 动态页（屏 02）：页头 → 频道条 → 置顶公告 → 新闻卡。
 ///
-/// v1.7：页头 + 频道条 + 离线提示固定在上方，内容区换成 [PageView]，
+/// v1.7：页头 + 频道条固定在上方，内容区换成 [PageView]，
 /// 每页一个频道（第 0 页是「全部」，与 `repo.channels` 同序）；
 /// 左右滑与点频道胶囊双向同步，切到非「全部」时顺手清未读。
+/// v1.8：删掉「离线，显示内置语料」提示条——feed 已改成远程优先拉取，
+/// 恒定挂一条离线说明反而与事实不符。
 class NewsPage extends StatefulWidget {
   const NewsPage({super.key});
 
@@ -88,7 +90,6 @@ class _NewsPageState extends State<NewsPage> {
           selected: _channel,
           onSelect: (String id) => _selectChannel(channels, id),
         ),
-        const OfflineBanner(),
         SizedBox(height: 2 * s),
         Expanded(
           child: PageView.builder(
@@ -112,7 +113,7 @@ class _NewsPageState extends State<NewsPage> {
   }
 }
 
-/// 单频道内容：置顶公告 + 发版产物 + 分组标题 + 新闻卡。
+/// 单频道内容：置顶公告 + 分组标题 + 新闻卡。
 class _NewsChannelView extends StatelessWidget {
   const _NewsChannelView({required this.channelId});
 
@@ -144,7 +145,6 @@ class _NewsChannelView extends StatelessWidget {
       slivers: <Widget>[
         for (final NewsItem p in pinned)
           SliverToBoxAdapter(child: ChannelCard(item: p)),
-        const SliverToBoxAdapter(child: ReleaseAssetsCard(version: 'v1.3.0')),
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsetsDirectional.fromSTEB(40 * s, 22 * s, 40 * s, 12 * s),

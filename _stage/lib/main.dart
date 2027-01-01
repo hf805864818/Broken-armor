@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
@@ -6,6 +9,7 @@ import 'core/l10n/locale_controller.dart';
 import 'core/motion/haptics.dart';
 import 'core/theme/font_scale_controller.dart';
 import 'core/theme/theme_controller.dart';
+import 'core/translate/translator.dart';
 import 'data/repository.dart';
 import 'features/update/update_gate.dart';
 
@@ -18,6 +22,8 @@ Future<void> main() async {
 
   // 触感反馈是全局单例：启动前接上落盘，首屏第一次按键就按用户的档位震。
   Haptics.instance.bind(prefs);
+  // 翻译语言同理：详情页翻译键要用同一份落盘（语言 + 译文缓存）。
+  await TranslationController.instance.bind(prefs);
 
   // 启动更新检查上膛（需求 #11）：首帧后 RootShell 会静默查一次。
   UpdateGate.armed = true;
@@ -26,6 +32,11 @@ Future<void> main() async {
   // 读不到（旧包、资源被裁）时保持 seed 快照，不阻塞首屏。
   final PromptRepository repository = PromptRepository();
   await repository.refreshCatalog();
+
+  // 动态三源：先吃随包的那份 assets/news/feed.json，首帧立刻有内容；
+  // 远程那份（CI 每三小时重写）放到首帧之后再补，不拖慢冷启动。
+  await repository.refreshNews(bundle: rootBundle);
+  unawaited(repository.refreshNews());
 
   runApp(
     App(

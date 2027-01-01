@@ -1,0 +1,56 @@
+name: sync-news
+
+# 需求 #7（动态侧）：定时按关键词聚合 GitHub 全网仓库 / Hacker News / Telegram →
+# 归一化后写进 prompt_vault/assets/news/feed.json。
+# App 的远程优先加载读的就是这份文件（jsDelivr / raw 两条 CDN），
+# 所以这里一更新，已安装的旧包也能拿到新动态，不必重新出包。
+# commit 带 [skip ci]：不让动态同步反过来触发一次完整构建。
+on:
+  schedule:
+    - cron: "43 */3 * * *"   # 每 3 小时的第 43 分（UTC），约 3 小时一轮
+  workflow_dispatch:
+
+concurrency:
+  group: sync-news
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    name: fetch + normalize + feed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 抓取三源并生成 feed
+        env:
+          # 有 token 时 GitHub API 配额从 60/h 提到 5000/h（公开仓库只读，无需额外权限）。
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 不再从这里写频道池：脚本里的 DEFAULT_TELEGRAM_CHANNELS 已经是 47 个频道的
+          # 大矩阵，在这里再列一遍只会把它覆盖成旧的 6 个。需要临时缩小范围时，
+          # 用 workflow_dispatch 手动加 env 再跑，别把固定值写回仓库。
+        run: python tools/sync_news.py --write
+
+      - name: 校验 feed 结构
+        run: python tools/sync_news.py --check
+
+      - name: 提交变更
+        run: |
+          set -uo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -z "$(git status --porcelain -- prompt_vault/assets/news/feed.json)" ]; then
+            echo "动态源无变化，跳过提交"
+            exit 0
+          fi
+          git add prompt_vault/assets/news/feed.json
+          git commit -m "chore(news): 定时同步动态源 [skip ci]"
+          git push

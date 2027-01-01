@@ -16,6 +16,45 @@ String formatBytes(int bytes) {
   return '${value.toStringAsFixed(whole ? 0 : 1)} ${units[index]}';
 }
 
+/// GitHub release 正文（Markdown）→ 弹窗「更新说明」里能直接读的纯文本。
+///
+/// 只解决弹窗里真的会露出来的几种记号：围栏代码块、行内反引号、`**` 粗体、
+/// 标题 `#`、行首 `-`/`*`/`1.` 列表符，以及 markdown 反斜杠转义。
+/// 连续空行压成一行；表格行直接丢弃。不做完整 Markdown 解析，也不生成富文本。
+String plainReleaseNotes(String raw) {
+  if (raw.trim().isEmpty) return '';
+  final StringBuffer out = StringBuffer();
+  bool lastBlank = true;
+  bool inFence = false;
+  for (final String rawLine in raw.replaceAll('\r\n', '\n').split('\n')) {
+    final String line = rawLine.trim();
+    if (line.startsWith('```') || line.startsWith('~~~')) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    if (line.startsWith('|')) continue;
+    String body = line;
+    body = body.replaceFirst(RegExp(r'^#{1,6}\s*'), '');
+    body = body.replaceFirst(RegExp(r'^[-*+]\s+'), '· ');
+    body = body.replaceFirst(RegExp(r'^\d+[.)]\s+'), '· ');
+    body = body.replaceAllMapped(
+      RegExp(r'\\([\\`*_{}\[\]()#+\-.!])'),
+      (Match m) => m.group(1) ?? '',
+    );
+    body = body.replaceAll('**', '').replaceAll('`', '');
+    if (body.trim().isEmpty) {
+      if (lastBlank) continue;
+      lastBlank = true;
+      out.writeln();
+      continue;
+    }
+    lastBlank = false;
+    out.writeln(body);
+  }
+  return out.toString().trim();
+}
+
 /// GitHub 一个 release 里我们关心的字段。
 class UpdateInfo {
   const UpdateInfo({

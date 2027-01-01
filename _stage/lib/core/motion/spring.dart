@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 
@@ -130,6 +132,9 @@ class _StaggerInState extends State<StaggerIn> with SingleTickerProviderStateMix
     duration: const Duration(milliseconds: 380),
   );
 
+  /// 延迟计时器：列表滚出视口就取消，别让它在树拆掉之后还挂着。
+  Timer? _delay;
+
   @override
   void initState() {
     super.initState();
@@ -137,7 +142,7 @@ class _StaggerInState extends State<StaggerIn> with SingleTickerProviderStateMix
       _c.value = 1;
     } else {
       final delay = widget.index * 40;
-      Future<void>.delayed(Duration(milliseconds: delay), () {
+      _delay = Timer(Duration(milliseconds: delay), () {
         if (mounted) _c.forward();
       });
     }
@@ -145,6 +150,8 @@ class _StaggerInState extends State<StaggerIn> with SingleTickerProviderStateMix
 
   @override
   void dispose() {
+    _delay?.cancel();
+    _delay = null;
     _c.dispose();
     super.dispose();
   }

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 import '../core/util/diff.dart';
 import 'catalog.dart';
 import 'models.dart';
+import 'news_feed.dart';
 import 'seed.dart';
 
 /// 内存语料库：收藏 / 置顶 / 搜索 / 标签过滤 / 版本 diff。
@@ -20,10 +21,13 @@ class PromptRepository extends ChangeNotifier {
         channels = List<NewsChannel>.of(channels ?? seedNewsChannels);
 
   List<PromptEntry> _entries;
-  final List<NewsItem> _news;
+  List<NewsItem> _news;
 
   final List<PromptProvider> providers;
   List<NewsChannel> channels;
+
+  /// 已经点开过的频道：`refreshNews()` 重算未读时保留这些频道的「已读」状态。
+  final Set<String> _readChannels = <String>{};
 
   /// 首屏统计（写死真源，M2 由 manifest 生成）。
   /// v1.5：统计口径改为「真实条目数」，不再用 `seed.dart` 里写死的 184 / 32。
@@ -118,6 +122,28 @@ class PromptRepository extends ChangeNotifier {
     return list.take(6).toList(growable: false);
   }
 
+  /// 语料里真正「新」的那一批（v1.8）：只取 `updatedAt` 最大的一档。
+  ///
+  /// 与 [recentEntries] 的区别是「有没有新东西」这个事实本身：
+  /// 全库同一天说明语料没分过批次，返回空表，首页那一栏整块不渲染。
+  /// 结果按语料原序，最多 6 条，和原来那栏的体量一致。
+  List<PromptEntry> get freshEntries {
+    if (_entries.isEmpty) return const <PromptEntry>[];
+    String newest = _entries.first.updatedAt;
+    for (final PromptEntry e in _entries) {
+      if (e.updatedAt.compareTo(newest) > 0) newest = e.updatedAt;
+    }
+    if (newest.trim().isEmpty) return const <PromptEntry>[];
+    final List<PromptEntry> batch = _entries
+        .where((PromptEntry e) => e.updatedAt == newest)
+        .toList(growable: false);
+    // 全部条目都属于最新一档 → 没有可比对的旧条目，也就算不上「更新」。
+    if (batch.length >= _entries.length) return const <PromptEntry>[];
+    return batch.length <= 6
+        ? batch
+        : batch.sublist(0, 6).toList(growable: false);
+  }
+
   PromptEntry? bySlug(String slug) {
     for (final e in _entries) {
       if (e.slug == slug) return e;
@@ -197,7 +223,52 @@ class PromptRepository extends ChangeNotifier {
   int get totalUnread =>
       channels.fold<int>(0, (int sum, NewsChannel c) => sum + c.unread);
 
+  /// 动态快照的生成时间（`feed.json` 的 `generatedAt`）；没同步过时为空串。
+  String get newsUpdatedAt => _newsUpdatedAt ?? '';
+
+  String? _newsUpdatedAt;
+
+  /// 重载动态三源：先拉 GitHub 上的最新 feed，再回落 `assets/news/feed.json`。
+  ///
+  /// 传 [bundle] 表示调用方指定了本地源（测试注入），此时不再走网络，
+  /// 保持结果确定。返回 `false` 表示两条路都没拿到可用快照 —— 此时内存里的
+  /// 条目**原样保留**，不让页面从「有内容」退化成空白。
+  Future<bool> refreshNews({AssetBundle? bundle}) async {
+    NewsFeedSnapshot? snapshot;
+    if (bundle == null) {
+      // feed 由 CI 每三小时重写，远程优先意味着装了旧包也能看到新动态。
+      snapshot = await NewsFeedLoader.loadRemote();
+    }
+    snapshot ??= await NewsFeedLoader.load(bundle ?? rootBundle);
+    if (snapshot == null || snapshot.items.isEmpty) return false;
+    applyNews(snapshot);
+    return true;
+  }
+
+  /// 用快照整体替换新闻与频道表：未读数按真实条目数重算，
+  /// 已经点开过的频道（`_readChannels`）保持 0。
+  void applyNews(NewsFeedSnapshot snapshot) {
+    _news = List<NewsItem>.of(snapshot.items);
+    final Map<String, int> counts = <String, int>{};
+    for (final NewsItem n in _news) {
+      counts[n.channel] = (counts[n.channel] ?? 0) + 1;
+    }
+    channels = snapshot.channels
+        .map((NewsChannel c) => NewsChannel(
+              id: c.id,
+              name: c.name,
+              // `all` 是聚合视图，未读恒 0（`totalUnread` 走各频道加总）。
+              unread: c.id == 'all' || _readChannels.contains(c.id)
+                  ? 0
+                  : (counts[c.id] ?? 0),
+            ))
+        .toList();
+    if (snapshot.generatedAt.isNotEmpty) _newsUpdatedAt = snapshot.generatedAt;
+    notifyListeners();
+  }
+
   void markChannelRead(String id) {
+    _readChannels.add(id);
     final i = channels.indexWhere((NewsChannel c) => c.id == id);
     if (i < 0 || channels[i].unread == 0) return;
     final next = List<NewsChannel>.of(channels)

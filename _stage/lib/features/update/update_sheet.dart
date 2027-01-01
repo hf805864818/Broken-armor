@@ -195,6 +195,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
     final t = context.tokens;
     final s = context.s;
     final DownloadProgress? progress = _progress;
+    final String notes = plainReleaseNotes(widget.info.notes);
 
     return DraggableScrollableSheet(
       initialChildSize: 0.78,
@@ -231,13 +232,13 @@ class _UpdateSheetState extends State<UpdateSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             _infoCard(t, s),
-            if (widget.info.notes.trim().isNotEmpty) ...<Widget>[
+            if (notes.isNotEmpty) ...<Widget>[
               SizedBox(height: 18 * s),
               Text('更新说明', style: AppType.tracked('更新说明', 15 * s, t.dim, 1.4 * s)),
               SizedBox(height: 8 * s),
               Text(
-                widget.info.notes.trim(),
-                maxLines: 5,
+                notes,
+                maxLines: 6,
                 overflow: TextOverflow.ellipsis,
                 style: AppType.note(s, t.dim),
               ),
@@ -348,11 +349,11 @@ class _UpdateSheetState extends State<UpdateSheet> {
               Expanded(
                 child: Text(
                   p.failed ? '下载失败' : (p.done ? '下载完成' : '正在下载'),
-                  style: AppType.cardTitle(19 * s, accent),
+                  style: AppType.cardTitle(s, accent),
                 ),
               ),
               if (p.rateLine.isNotEmpty)
-                Text(p.rateLine, style: AppType.monoSmall(15 * s, t.dim)),
+                Text(p.rateLine, style: AppType.monoSmall(s, t.dim)),
             ],
           ),
           SizedBox(height: 10 * s),
@@ -368,10 +369,10 @@ class _UpdateSheetState extends State<UpdateSheet> {
           SizedBox(height: 8 * s),
           Row(
             children: <Widget>[
-              Text(p.sizeLine, style: AppType.monoSmall(15 * s, t.dim2)),
+              Text(p.sizeLine, style: AppType.monoSmall(s, t.dim2)),
               const Spacer(),
               if (p.label.isNotEmpty)
-                Text('线路 ${p.label}', style: AppType.monoSmall(15 * s, t.dim2)),
+                Text('线路 ${p.label}', style: AppType.monoSmall(s, t.dim2)),
             ],
           ),
           if (p.failed) ...<Widget>[
@@ -414,7 +415,8 @@ class _InfoLine extends StatelessWidget {
             textAlign: TextAlign.end,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppType.monoSmall(19 * s, accent ?? t.ink),
+            style: AppType.monoSmall(s, accent ?? t.ink)
+                .copyWith(fontSize: 19 * kTypeBoost * s),
           ),
         ),
       ],
@@ -468,7 +470,7 @@ class _RouteRow extends StatelessWidget {
                       probe.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppType.cardTitle(19 * s, probe.ok ? t.ink : t.dim2),
+                      style: AppType.cardTitle(s, probe.ok ? t.ink : t.dim2),
                     ),
                   ),
                   if (fastest) ...<Widget>[
@@ -479,7 +481,11 @@ class _RouteRow extends StatelessWidget {
                         color: t.mint.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: Text('最快', style: AppType.note(13 * s, t.mint)),
+                      child: Text(
+                        '最快',
+                        style: AppType.note(s, t.mint)
+                            .copyWith(fontSize: 13 * kTypeBoost * s),
+                      ),
                     ),
                   ],
                 ],
@@ -489,7 +495,7 @@ class _RouteRow extends StatelessWidget {
             Text(
               probe.latencyText,
               style: AppType.monoSmall(
-                15 * s,
+                s,
                 probe.ok ? (fastest ? t.mint : t.dim) : t.dim2,
               ),
             ),

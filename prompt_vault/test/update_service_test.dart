@@ -17,6 +17,29 @@ void main() {
     });
   });
 
+  group('plainReleaseNotes', () {
+    test('去掉反引号，列表符换成中点', () {
+      const String raw = '- 自动构建，产物：`*.apk`（安装包）、`*.aab`（商店包）\n'
+          '- `*.ipa` 没有 Apple 证书签名，装真机前先自签：';
+      expect(
+        plainReleaseNotes(raw),
+        '· 自动构建，产物：*.apk（安装包）、*.aab（商店包）\n'
+        '· *.ipa 没有 Apple 证书签名，装真机前先自签：',
+      );
+    });
+
+    test('丢掉围栏代码块与表格行，连续空行压成一行', () {
+      const String raw =
+          '# 标题\n\n\n```\ncode\n```\n| a | b |\n\n正文 **加粗** 结束';
+      expect(plainReleaseNotes(raw), '标题\n\n正文 加粗 结束');
+    });
+
+    test('空正文返回空串，界面据此隐藏整块', () {
+      expect(plainReleaseNotes('   '), '');
+      expect(plainReleaseNotes(''), '');
+    });
+  });
+
   group('UpdateInfo.tag 解析', () {
     test('splitTag 剥掉 v 前缀并拆出 build', () {
       expect(UpdateInfo.splitTag('v1.3.1+48'), ('1.3.1', 48));

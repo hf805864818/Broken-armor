@@ -11,11 +11,16 @@ class BodyMarkdown extends StatelessWidget {
     super.key,
     required this.entry,
     required this.values,
+    this.bodyOverride,
     this.onVarTap,
   });
 
   final PromptEntry entry;
   final Map<String, String> values;
+
+  /// 覆盖正文（译文态传译文 markdown）；`null` 时渲染 [entry] 的原文。
+  final String? bodyOverride;
+
   final ValueChanged<String>? onVarTap;
 
   static final RegExp _varPattern = RegExp(r'\{\{(\w+)\}\}');
@@ -25,7 +30,7 @@ class BodyMarkdown extends StatelessWidget {
     final t = context.tokens;
     final s = context.s;
     final blocks = <Widget>[];
-    final lines = entry.body.split('\n');
+    final lines = (bodyOverride ?? entry.body).split('\n');
     var i = 0;
 
     while (i < lines.length) {

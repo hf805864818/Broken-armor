@@ -12,6 +12,7 @@ import '../../core/theme/font_scale_controller.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
+import '../../core/translate/translator.dart';
 import '../../core/util/design_scale.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
@@ -22,6 +23,7 @@ import '../update/update_gate.dart';
 import 'widgets/haptic_sheet.dart';
 import 'widgets/language_sheet.dart';
 import 'widgets/qq_group_sheet.dart';
+import 'widgets/translate_sheet.dart';
 
 /// 设置页（屏 04 / 10）：7 组 19 行，深浅同构。
 class SettingsPage extends StatefulWidget {
@@ -60,6 +62,8 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     // 全局单例同步一次：首屏到设置页之间的按键也该按用户的档位震。
     Haptics.instance.bind(prefs);
+    // 翻译语言同理：详情页读的是同一个单例。
+    unawaited(TranslationController.instance.bind(prefs));
     setState(() {
       _prefs = prefs;
       _syncOnStart = prefs.getBool(kSyncOnStart) ?? true;
@@ -280,6 +284,19 @@ class _SettingsPageState extends State<SettingsPage> {
                 valueText: locale.autonym,
                 accent: t.violet,
                 onTap: () => showLanguageSheet(context),
+              ),
+              _Row(
+                title: '翻译语言',
+                kind: _Kind.chevron,
+                height: 54 * s,
+                valueText: TranslationController.instance.autonym,
+                accent: t.violet,
+                onTap: () => showTranslateSheet(
+                  context,
+                  onChanged: () {
+                    if (mounted) setState(() {});
+                  },
+                ),
               ),
             ],
           ),

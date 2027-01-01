@@ -17,6 +17,8 @@ import '../../l10n/gen/app_localizations.dart';
 ///   ② 材质从「磨砂玻璃」换成液态玻璃（`LiquidGlass`）：低模糊 + 背景提饱和 +
 ///      上缘扫光亮线 + 缓慢斜向 sheen；选中态改成一枚**滑动**的薄荷胶囊，
 ///      而不是每格自己淡入淡出。
+/// v1.8：整体再收一档 —— 条高 78→68、图标 32→28、搜索球 86×92→76×80，
+///   底部外边距 14→10，给正文多让出一行的高度。
 class ShellBar extends StatelessWidget {
   const ShellBar({
     super.key,
@@ -54,7 +56,7 @@ class ShellBar extends StatelessWidget {
         opacity: hidden ? 0 : 1,
         child: Padding(
           // 搜索球独立占宽，左右外边距从 26 收到 14，否则胶囊会被挤窄。
-          padding: EdgeInsetsDirectional.fromSTEB(14 * s, 0, 14 * s, bottomInset + 14 * s),
+          padding: EdgeInsetsDirectional.fromSTEB(14 * s, 0, 14 * s, bottomInset + 10 * s),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
@@ -63,9 +65,9 @@ class ShellBar extends StatelessWidget {
                   constraints: BoxConstraints(maxWidth: 460 * s),
                   child: LiquidGlass(
                     radius: R.dock * s,
-                    padding: EdgeInsetsDirectional.all(7 * s),
+                    padding: EdgeInsetsDirectional.all(6 * s),
                     child: SizedBox(
-                      height: 78 * s,
+                      height: 68 * s,
                       child: _NavStrip(
                         items: items,
                         index: index,
@@ -80,14 +82,14 @@ class ShellBar extends StatelessWidget {
                 onTap: onSearch,
                 haptic: HapticRole.select,
                 child: SizedBox(
-                  width: 86 * s,
-                  height: 92 * s,
+                  width: 76 * s,
+                  height: 80 * s,
                   child: LiquidGlass(
-                    radius: 43 * s,
+                    radius: 38 * s,
                     tint: t.mint.withValues(alpha: t.isDark ? 0.34 : 0.26),
                     glow: t.mint.withValues(alpha: t.isDark ? 0.34 : 0.26),
                     rim: t.mintHi.withValues(alpha: 0.72),
-                    child: Icon(Icons.search_rounded, size: 34 * s, color: t.ink),
+                    child: Icon(Icons.search_rounded, size: 30 * s, color: t.ink),
                   ),
                 ),
               ),
@@ -137,7 +139,7 @@ class _NavStrip extends StatelessWidget {
               bottom: 0,
               width: cellW,
               child: Padding(
-                padding: EdgeInsetsDirectional.symmetric(horizontal: 3 * s, vertical: 3 * s),
+                padding: EdgeInsetsDirectional.symmetric(horizontal: 2.5 * s, vertical: 2.5 * s),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(R.pill * s),
@@ -203,20 +205,20 @@ class _NavItem extends StatelessWidget {
           Stack(
             clipBehavior: Clip.none,
             children: <Widget>[
-              Icon(selected ? spec.active : spec.idle, size: 32 * s, color: color),
+              Icon(selected ? spec.active : spec.idle, size: 28 * s, color: color),
               if (unreadDot)
                 PositionedDirectional(
                   top: -3 * s,
                   end: -4 * s,
                   child: Container(
-                    width: 9 * s,
-                    height: 9 * s,
+                    width: 8 * s,
+                    height: 8 * s,
                     decoration: BoxDecoration(shape: BoxShape.circle, color: t.rose),
                   ),
                 ),
             ],
           ),
-          SizedBox(height: 5 * s),
+          SizedBox(height: 4 * s),
           Text(
             spec.label,
             maxLines: 1,

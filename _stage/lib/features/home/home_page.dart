@@ -34,16 +34,29 @@ class _HomePageState extends State<HomePage> {
   Future<void> _sync() async {
     if (_syncing) return;
     setState(() => _syncing = true);
-    // 真同步：#7 的定时抓取把语料写进 assets/corpus，这里重新读一遍清单。
+    // 真同步：#7 的两个定时任务把语料 / 动态写进 assets，
+    // 这里把两份清单各重读一遍。任一成功就算成功。
     final repo = RepoScope.read(context);
-    final bool ok = await repo.refreshCatalog();
+    final bool catalog = await repo.refreshCatalog();
+    final bool news = await repo.refreshNews();
     if (!mounted) return;
     setState(() => _syncing = false);
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('同步失败，继续使用本地语料')),
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    if (!catalog && !news) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('同步失败，继续使用本地缓存')),
       );
+      return;
     }
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(milliseconds: 1600),
+        content: Text(
+          '已同步 · 语料 ${repo.totalEntries} 条 · 动态 ${repo.news.length} 条',
+        ),
+      ),
+    );
   }
 
   @override
@@ -153,8 +166,9 @@ class _HomeListView extends StatelessWidget {
       }
     }
 
-    final recent = <PromptEntry>[
-      for (final e in repo.recentEntries)
+    // 最近更新：语料里确实存在更新批次时才出现（v1.8）。
+    final fresh = <PromptEntry>[
+      for (final e in repo.freshEntries)
         if (selectedName == null || e.provider == selectedName) e,
     ];
     final all = <PromptEntry>[
@@ -166,15 +180,17 @@ class _HomeListView extends StatelessWidget {
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
       padding: EdgeInsetsDirectional.only(top: 22 * s, bottom: 190 * s),
       children: <Widget>[
-        SectionHeader(title: l.homeSectionRecent, trailing: '${recent.length}'),
-        SizedBox(height: 14 * s),
-        // 口径统一：Header 上的数字就是这里实际渲染的条数。
-        for (int i = 0; i < recent.length; i++)
-          StaggerIn(
-            index: i,
-            child: EntryTile(entry: recent[i], index: i),
-          ),
-        SizedBox(height: 30 * s),
+        if (fresh.isNotEmpty) ...<Widget>[
+          SectionHeader(title: l.homeSectionRecent, trailing: '${fresh.length}'),
+          SizedBox(height: 14 * s),
+          // 口径统一：Header 上的数字就是这里实际渲染的条数。
+          for (int i = 0; i < fresh.length; i++)
+            StaggerIn(
+              index: i,
+              child: EntryTile(entry: fresh[i], index: i),
+            ),
+          SizedBox(height: 30 * s),
+        ],
         SectionHeader(title: l.homeSectionAll, trailing: '${all.length}'),
         SizedBox(height: 14 * s),
         for (int i = 0; i < all.length; i++)

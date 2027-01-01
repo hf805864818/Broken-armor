@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
+import '../../core/translate/translator.dart';
 import '../../core/util/design_scale.dart';
 import '../../data/models.dart';
 import '../../data/repository.dart';
@@ -30,6 +31,9 @@ class _DetailPageState extends State<DetailPage> {
   final ScrollController _ctl = ScrollController();
   Map<String, String> _values = const <String, String>{};
   bool _copied = false;
+  bool _translating = false;
+  String? _translated;
+  String _translatedLang = '';
 
   @override
   void dispose() {
@@ -40,7 +44,46 @@ class _DetailPageState extends State<DetailPage> {
   Future<void> _fillVars(PromptEntry entry) async {
     final res = await showVarsSheet(context, entry, initial: _values);
     if (res == null || !mounted) return;
-    setState(() => _values = res);
+    setState(() {
+      _values = res;
+      // 变量换过，正文跟着变，旧译文作废。
+      _translated = null;
+      _translatedLang = '';
+    });
+  }
+
+  /// 顶部翻译键：第一次点翻成「设置里选的目标语言」，再点回到原文。
+  Future<void> _toggleTranslate(PromptEntry entry) async {
+    if (_translating) return;
+    final TranslationController tc = TranslationController.instance;
+    if (_translated != null && _translatedLang == tc.langCode) {
+      setState(() {
+        _translated = null;
+        _translatedLang = '';
+      });
+      return;
+    }
+    final repo = RepoScope.read(context);
+    setState(() => _translating = true);
+    try {
+      final String dst = await tc.translate(repo.renderBody(entry, _values));
+      if (!mounted) return;
+      setState(() {
+        _translated = dst;
+        _translatedLang = tc.langCode;
+        _translating = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _translating = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('翻译失败，已保留原文'),
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   Future<void> _copy(PromptEntry entry) async {
@@ -137,6 +180,7 @@ class _DetailPageState extends State<DetailPage> {
                     child: BodyMarkdown(
                       entry: entry,
                       values: _values,
+                      bodyOverride: _translated,
                       onVarTap: (String name) => _fillVars(entry),
                     ),
                   ),
@@ -158,7 +202,7 @@ class _DetailPageState extends State<DetailPage> {
               ],
             ),
           ),
-          // 顶部固定栏：收藏 / 复制（返回交左侧边缘右滑手势）
+          // 顶部固定栏：收藏 / 翻译（复制在底部主键，返回交左侧边缘右滑手势）
           PositionedDirectional(
             top: 0,
             start: 0,
@@ -167,8 +211,10 @@ class _DetailPageState extends State<DetailPage> {
               starred: entry.starred,
               copied: _copied,
               copiedLabel: l.commonCopied,
+              translating: _translating,
+              translated: _translated != null,
               onStar: () => repo.toggleStar(entry.slug),
-              onCopy: () => _copy(entry),
+              onTranslate: () => _toggleTranslate(entry),
             ),
           ),
           PositionedDirectional(
@@ -196,15 +242,19 @@ class _TopBar extends StatelessWidget {
     required this.starred,
     required this.copied,
     required this.copiedLabel,
+    required this.translating,
+    required this.translated,
     required this.onStar,
-    required this.onCopy,
+    required this.onTranslate,
   });
 
   final bool starred;
   final bool copied;
   final String copiedLabel;
+  final bool translating;
+  final bool translated;
   final VoidCallback onStar;
-  final VoidCallback onCopy;
+  final VoidCallback onTranslate;
 
   @override
   Widget build(BuildContext context) {
@@ -226,11 +276,28 @@ class _TopBar extends StatelessWidget {
             onTap: onStar,
           ),
           SizedBox(width: 10 * s),
-          GlassIconButton(
-            icon: Icons.content_copy_rounded,
-            size: 48 * s,
-            onTap: onCopy,
-          ),
+          if (translating)
+            SizedBox(
+              width: 48 * s,
+              height: 48 * s,
+              child: Center(
+                child: SizedBox(
+                  width: 20 * s,
+                  height: 20 * s,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2 * s,
+                    color: t.mint,
+                  ),
+                ),
+              ),
+            )
+          else
+            GlassIconButton(
+              icon: Icons.translate_rounded,
+              size: 48 * s,
+              color: translated ? t.mint : null,
+              onTap: onTranslate,
+            ),
         ],
       ),
     );

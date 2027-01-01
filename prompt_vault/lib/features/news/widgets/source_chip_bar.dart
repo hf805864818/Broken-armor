@@ -5,7 +5,6 @@ import '../../../core/theme/typography.dart';
 import '../../../core/util/design_scale.dart';
 import '../../../data/models.dart';
 import '../../../glass/glass_surface.dart';
-import '../../../l10n/gen/app_localizations.dart';
 
 /// 频道横滑条：未读角标走 rose（§14.1 屏 02）。
 class SourceChipBar extends StatelessWidget {
@@ -81,39 +80,6 @@ class SourceChipBar extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-/// 离线提示条（amber，不可点）。
-class OfflineBanner extends StatelessWidget {
-  const OfflineBanner({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final s = context.s;
-    final l = AppL10n.of(context);
-
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(40 * s, 16 * s, 40 * s, 0),
-      child: Container(
-        padding: EdgeInsetsDirectional.symmetric(horizontal: 16 * s, vertical: 12 * s),
-        decoration: BoxDecoration(
-          color: t.amber.withValues(alpha: t.isDark ? 0.10 : 0.12),
-          borderRadius: BorderRadius.circular(R.tile * s),
-          border: Border.all(color: t.amber.withValues(alpha: 0.28)),
-        ),
-        child: Row(
-          children: <Widget>[
-            Icon(Icons.cloud_off_rounded, size: 20 * s, color: t.amber),
-            SizedBox(width: 10 * s),
-            Expanded(
-              child: Text(l.newsOffline, style: AppType.note(s, t.amber)),
-            ),
-          ],
-        ),
       ),
     );
   }

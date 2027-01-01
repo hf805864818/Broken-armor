@@ -78,7 +78,7 @@ class _RootShellState extends State<RootShell> with SingleTickerProviderStateMix
             start: 0,
             end: 0,
             bottom: 0,
-            child: IgnorePointer(child: BottomFade(height: 190)),
+            child: IgnorePointer(child: BottomFade(height: 170)),
           ),
           PositionedDirectional(
             start: 0,
