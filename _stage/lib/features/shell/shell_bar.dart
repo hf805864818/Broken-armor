@@ -5,13 +5,18 @@ import '../../core/motion/haptics.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../core/util/design_scale.dart';
-import '../../glass/glass_surface.dart';
+import '../../glass/liquid_glass.dart';
 import '../../l10n/gen/app_localizations.dart';
 
-/// 底部浮动导航：左玻璃条（4 tab）+ 12 缝 + 右搜索球 78（§14.1 屏 01）。
-/// v1.5：整体收紧 —— 外边距 14 / 内 padding 6·6 / 条高 58 / 缝 12 / 球 78，留出更大内容区。
-/// v1.6：按手机比例重排 —— 外边距 26、内边距 7、条高 78、图标 32；
-/// 搜索从右侧独立球体并进胶囊第五格，胶囊限宽 460，宽屏居中而不拉满。
+/// 底部浮动导航（§14.1 屏 01）。
+///
+/// v1.5：整体收紧 —— 外边距 14 / 内 padding 6·6 / 条高 58 / 缝 12 / 球 78。
+/// v1.6：按手机比例重排 —— 外边距 26、内边距 7、条高 78、图标 32，胶囊限宽 460。
+/// v1.7：两件事 ——
+///   ① 搜索从胶囊第五格里**拿出来**，独立成右侧一颗球（用户明确要求「单独在旁边」）；
+///   ② 材质从「磨砂玻璃」换成液态玻璃（`LiquidGlass`）：低模糊 + 背景提饱和 +
+///      上缘扫光亮线 + 缓慢斜向 sheen；选中态改成一枚**滑动**的薄荷胶囊，
+///      而不是每格自己淡入淡出。
 class ShellBar extends StatelessWidget {
   const ShellBar({
     super.key,
@@ -48,36 +53,41 @@ class ShellBar extends StatelessWidget {
         duration: Dur.dock,
         opacity: hidden ? 0 : 1,
         child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(26 * s, 0, 26 * s, bottomInset + 14 * s),
+          // 搜索球独立占宽，左右外边距从 26 收到 14，否则胶囊会被挤窄。
+          padding: EdgeInsetsDirectional.fromSTEB(14 * s, 0, 14 * s, bottomInset + 14 * s),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 460 * s),
-                child: GlassSurface(
-                  radius: R.dock * s,
-                  blur: Blur.dock,
-                  tint: t.glassTintDock,
-                  borderColor: t.border,
-                  highlightSide: GlassHighlight.top,
-                  padding: EdgeInsetsDirectional.all(7 * s),
-                  child: SizedBox(
-                    height: 78 * s,
-                    child: Row(
-                      children: <Widget>[
-                        for (var i = 0; i < items.length; i++)
-                          Expanded(
-                            child: _NavItem(
-                              spec: items[i],
-                              selected: i == index,
-                              onTap: () => onSelect(i),
-                              unreadDot: i == 1,
-                            ),
-                          ),
-                        SizedBox(width: 6 * s),
-                        _SearchSlot(onTap: onSearch),
-                      ],
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: 460 * s),
+                  child: LiquidGlass(
+                    radius: R.dock * s,
+                    padding: EdgeInsetsDirectional.all(7 * s),
+                    child: SizedBox(
+                      height: 78 * s,
+                      child: _NavStrip(
+                        items: items,
+                        index: index,
+                        onSelect: onSelect,
+                      ),
                     ),
+                  ),
+                ),
+              ),
+              SizedBox(width: 10 * s),
+              Pressable(
+                onTap: onSearch,
+                haptic: HapticRole.select,
+                child: SizedBox(
+                  width: 86 * s,
+                  height: 92 * s,
+                  child: LiquidGlass(
+                    radius: 43 * s,
+                    tint: t.mint.withValues(alpha: t.isDark ? 0.34 : 0.26),
+                    glow: t.mint.withValues(alpha: t.isDark ? 0.34 : 0.26),
+                    rim: t.mintHi.withValues(alpha: 0.72),
+                    child: Icon(Icons.search_rounded, size: 34 * s, color: t.ink),
                   ),
                 ),
               ),
@@ -94,6 +104,74 @@ class _NavSpec {
   final IconData active;
   final IconData idle;
   final String label;
+}
+
+/// 四个 tab + 一枚滑动胶囊。胶囊用 `AnimatedPositioned` 走格，切页时是「液体挤过去」，
+/// 不是四格各自变色。
+class _NavStrip extends StatelessWidget {
+  const _NavStrip({
+    required this.items,
+    required this.index,
+    required this.onSelect,
+  });
+
+  final List<_NavSpec> items;
+  final int index;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final s = context.s;
+
+    return LayoutBuilder(
+      builder: (BuildContext ctx, BoxConstraints c) {
+        final double cellW = c.maxWidth / items.length;
+        return Stack(
+          children: <Widget>[
+            AnimatedPositionedDirectional(
+              duration: Dur.tab,
+              curve: Curves2.tab,
+              start: cellW * index,
+              top: 0,
+              bottom: 0,
+              width: cellW,
+              child: Padding(
+                padding: EdgeInsetsDirectional.symmetric(horizontal: 3 * s, vertical: 3 * s),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(R.pill * s),
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: <Color>[
+                        t.mint.withValues(alpha: t.isDark ? 0.22 : 0.18),
+                        t.mint.withValues(alpha: t.isDark ? 0.10 : 0.08),
+                      ],
+                    ),
+                    border: Border.all(color: t.mint.withValues(alpha: t.isDark ? 0.30 : 0.24)),
+                  ),
+                ),
+              ),
+            ),
+            Row(
+              children: <Widget>[
+                for (var i = 0; i < items.length; i++)
+                  Expanded(
+                    child: _NavItem(
+                      spec: items[i],
+                      selected: i == index,
+                      onTap: () => onSelect(i),
+                      unreadDot: i == 1,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class _NavItem extends StatelessWidget {
@@ -119,85 +197,35 @@ class _NavItem extends StatelessWidget {
       onTap: onTap,
       // 切 tab 只给最轻的一下；已经选中的那颗不震，避免连点嗡嗡响（F-52）。
       haptic: selected ? HapticRole.none : HapticRole.select,
-      child: AnimatedContainer(
-        duration: Dur.tab,
-        curve: Curves2.tab,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(R.pill * s),
-          color: selected ? t.mint.withValues(alpha: t.isDark ? 0.14 : 0.12) : Colors.transparent,
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                Icon(selected ? spec.active : spec.idle, size: 32 * s, color: color),
-                if (unreadDot)
-                  PositionedDirectional(
-                    top: -3 * s,
-                    end: -4 * s,
-                    child: Container(
-                      width: 9 * s,
-                      height: 9 * s,
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: t.rose),
-                    ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              Icon(selected ? spec.active : spec.idle, size: 32 * s, color: color),
+              if (unreadDot)
+                PositionedDirectional(
+                  top: -3 * s,
+                  end: -4 * s,
+                  child: Container(
+                    width: 9 * s,
+                    height: 9 * s,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: t.rose),
                   ),
-              ],
-            ),
-            SizedBox(height: 5 * s),
-            Text(
-              spec.label,
-              maxLines: 1,
-              overflow: TextOverflow.clip,
-              style: AppType.tag(s, color).copyWith(
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 搜索格：胶囊里的第五项，方形圆角、薄荷渐变，与四个 tab 同高。
-class _SearchSlot extends StatelessWidget {
-  const _SearchSlot({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final s = context.s;
-
-    return Pressable(
-      onTap: onTap,
-      haptic: HapticRole.select,
-      child: Container(
-        width: 72 * s,
-        height: 72 * s,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(R.tile * s),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[
-              t.mint.withValues(alpha: t.isDark ? 0.34 : 0.30),
-              t.mintDeep.withValues(alpha: t.isDark ? 0.60 : 0.72),
+                ),
             ],
           ),
-          border: Border.all(color: t.mint.withValues(alpha: 0.52)),
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: t.mint.withValues(alpha: t.isDark ? 0.30 : 0.22),
-              blurRadius: Blur.orb,
-              offset: const Offset(0, 6),
+          SizedBox(height: 5 * s),
+          Text(
+            spec.label,
+            maxLines: 1,
+            overflow: TextOverflow.clip,
+            style: AppType.tag(s, color).copyWith(
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             ),
-          ],
-        ),
-        child: Icon(Icons.search_rounded, size: 32 * s, color: t.ink),
+          ),
+        ],
       ),
     );
   }

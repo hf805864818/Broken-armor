@@ -69,7 +69,7 @@ void main() {
         repo.entries.length,
       );
       expect(repo.totalProviders, live.where((PromptProvider p) => p.count > 0).length);
-      expect(repo.news.length, 6);
+      expect(repo.news.length, 7);
       expect(repo.channels.length, 5);
       expect(repo.allTags, isNotEmpty);
     });

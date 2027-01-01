@@ -7,7 +7,10 @@ import '../../../core/util/design_scale.dart';
 import '../../../glass/glass_surface.dart';
 import '../../../l10n/gen/app_localizations.dart';
 
-/// 首页页头：eyebrow + h1 48 + 副行 + 右侧同步球（§14.1 屏 01）。
+/// 首页页头：eyebrow + h2 + 副行 + 右侧同步球（§14.1 屏 01）。
+///
+/// v1.7：标题由 h1 降到 h2、eyebrow 与行距同步收窄、同步球 104 → 74，
+/// 让首屏多露出半张卡片，页头不再压掉列表。
 class HomeHeader extends StatelessWidget {
   const HomeHeader({super.key, required this.syncing, this.onSync});
 
@@ -22,7 +25,7 @@ class HomeHeader extends StatelessWidget {
     final topInset = MediaQuery.paddingOf(context).top;
 
     return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(40 * s, topInset + 28 * s, 40 * s, 0),
+      padding: EdgeInsetsDirectional.fromSTEB(40 * s, topInset + 22 * s, 40 * s, 0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -32,21 +35,21 @@ class HomeHeader extends StatelessWidget {
               children: <Widget>[
                 Text(
                   l.homeEyebrow,
-                  style: AppType.tracked('', 16 * s, t.dim, 2.8 * s),
+                  style: AppType.tracked('', 13 * s, t.dim, 2.4 * s),
                 ),
-                SizedBox(height: 14 * s),
+                SizedBox(height: 10 * s),
                 Text(
                   l.homeTitle,
                   maxLines: 1,
                   overflow: TextOverflow.clip,
-                  style: AppType.h1(s, t.ink),
+                  style: AppType.h2(s, t.ink),
                 ),
-                SizedBox(height: 10 * s),
+                SizedBox(height: 8 * s),
                 Text(l.homeSubtitle, style: AppType.sub(s, t.dim)),
               ],
             ),
           ),
-          SizedBox(width: 12 * s),
+          SizedBox(width: 10 * s),
           SyncOrb(syncing: syncing, onTap: onSync),
         ],
       ),
@@ -54,7 +57,7 @@ class HomeHeader extends StatelessWidget {
   }
 }
 
-/// 同步球：56 玻璃圆 + 旋转弧；`syncing` 时 mint 高亮。
+/// 同步球：74 玻璃圆 + 旋转弧；`syncing` 时 mint 高亮。
 class SyncOrb extends StatefulWidget {
   const SyncOrb({super.key, required this.syncing, this.onTap, this.label});
 
@@ -105,19 +108,19 @@ class _SyncOrbState extends State<SyncOrb> with SingleTickerProviderStateMixin {
     return Pressable(
       onTap: widget.onTap,
       child: GlassSurface(
-        radius: R.orb * s,
+        radius: 37 * s,
         blur: Blur.orb,
         tint: t.glassTint,
         borderColor: t.border,
         highlightSide: GlassHighlight.topLeft,
         padding: EdgeInsets.zero,
         child: SizedBox(
-          width: 104 * s,
-          height: 104 * s,
+          width: 74 * s,
+          height: 74 * s,
           child: Center(
             child: RotationTransition(
               turns: _spin,
-              child: Icon(Icons.sync_rounded, size: 40 * s, color: accent),
+              child: Icon(Icons.sync_rounded, size: 26 * s, color: accent),
             ),
           ),
         ),

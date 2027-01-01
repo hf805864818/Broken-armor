@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/theme/typography.dart';
 import '../../../core/util/design_scale.dart';
+import '../../../glass/image_preview.dart';
 import 'news_card.dart';
 
 /// 正文里的裸链接（顶层常量，测试与详情页共用）。
@@ -32,18 +33,60 @@ String _trimUrl(String raw) {
   return url;
 }
 
-enum NewsBlockKind { heading, bullet, paragraph, code }
+enum NewsBlockKind { heading, bullet, paragraph, code, image }
 
 /// 一个已解析的块：`level` 只对 heading 有意义（1 = `#`，2 = `##`）。
+/// `alt` 只对 image 有意义（markdown 的 `![alt]` 或 `<img alt="...">`）。
 class NewsBlock {
-  const NewsBlock(this.kind, this.text, {this.level = 0});
+  const NewsBlock(this.kind, this.text, {this.level = 0, this.alt = ''});
 
   final NewsBlockKind kind;
   final String text;
   final int level;
+  final String alt;
 }
 
-/// 极简 markdown：`#` 标题、`-` / `*` 列表、``` 代码围栏，其余按段落。
+/// markdown 图片：`![alt](url)`，行内出现也认。
+final RegExp _kMdImage = RegExp(r'!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)');
+
+/// 内联 HTML 图片：`<img src="..." alt="...">`，属性顺序任意。
+final RegExp _kHtmlImg = RegExp(r'<img\b[^>]*>', caseSensitive: false);
+final RegExp _kAttrSrc = RegExp(r'''src\s*=\s*["']([^"']+)["']''', caseSensitive: false);
+final RegExp _kAttrAlt = RegExp(r'''alt\s*=\s*["']([^"']*)["']''', caseSensitive: false);
+
+/// 从一行里抽出所有图片，返回剥掉图片标记后的剩余文字。
+///
+/// 顶层函数，`parseNewsBody` 与测试共用；纯字符串，不碰 BuildContext。
+({List<NewsBlock> images, String rest}) extractImages(String line) {
+  final List<NewsBlock> images = <NewsBlock>[];
+  String rest = line;
+
+  for (final RegExpMatch m in _kMdImage.allMatches(line)) {
+    final String url = (m.group(2) ?? '').trim();
+    if (url.isEmpty) continue;
+    images.add(NewsBlock(NewsBlockKind.image, url, alt: (m.group(1) ?? '').trim()));
+  }
+  if (images.isNotEmpty) rest = rest.replaceAll(_kMdImage, ' ');
+
+  for (final RegExpMatch tag in _kHtmlImg.allMatches(rest)) {
+    final String raw = tag.group(0) ?? '';
+    final String url = (_kAttrSrc.firstMatch(raw)?.group(1) ?? '').trim();
+    if (url.isEmpty) continue;
+    images.add(
+      NewsBlock(
+        NewsBlockKind.image,
+        url,
+        alt: (_kAttrAlt.firstMatch(raw)?.group(1) ?? '').trim(),
+      ),
+    );
+  }
+  if (images.isNotEmpty) rest = rest.replaceAll(_kHtmlImg, ' ');
+
+  return (images: images, rest: rest.replaceAll(RegExp(r'[ \t]{2,}'), ' ').trim());
+}
+
+/// 极简 markdown：`#` 标题、`-` / `*` 列表、``` 代码围栏、`![]()` / `<img>`
+/// 图片，其余按段落。图片块排在它所在行的位置；同一行图片后面的文字继续算段落。
 ///
 /// 顶层函数，测试直接调用；不依赖 BuildContext。
 List<NewsBlock> parseNewsBody(String body) {
@@ -79,6 +122,35 @@ List<NewsBlock> parseNewsBody(String body) {
     if (text.isEmpty) {
       flushParagraph();
       continue;
+    }
+    if (text.contains('<img') || text.contains('![')) {
+      final ({List<NewsBlock> images, String rest}) found = extractImages(text);
+      if (found.images.isNotEmpty) {
+        flushParagraph();
+        blocks.addAll(found.images);
+        if (found.rest.isNotEmpty) {
+          if (found.rest.startsWith('#')) {
+            int level = 0;
+            while (level < found.rest.length && found.rest[level] == '#') {
+              level++;
+            }
+            blocks.add(
+              NewsBlock(
+                NewsBlockKind.heading,
+                found.rest.substring(level).trim(),
+                level: level,
+              ),
+            );
+          } else if (found.rest.startsWith('- ') || found.rest.startsWith('* ')) {
+            blocks.add(
+              NewsBlock(NewsBlockKind.bullet, found.rest.substring(2).trim()),
+            );
+          } else {
+            para.add(found.rest);
+          }
+        }
+        continue;
+      }
     }
     if (text.startsWith('#')) {
       flushParagraph();
@@ -212,6 +284,9 @@ class _NewsBodyState extends State<NewsBody> {
     if (prev.kind == NewsBlockKind.code || next.kind == NewsBlockKind.code) {
       return 14 * s;
     }
+    if (prev.kind == NewsBlockKind.image || next.kind == NewsBlockKind.image) {
+      return 14 * s;
+    }
     return 12 * s;
   }
 
@@ -270,6 +345,36 @@ class _NewsBodyState extends State<NewsBody> {
           child: Text(
             b.text,
             style: AppType.mono(s, t.inkSoft).copyWith(height: 1.5),
+          ),
+        );
+      case NewsBlockKind.image:
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => showImagePreview(context, b.text, alt: b.alt),
+          child: Stack(
+            children: <Widget>[
+              AspectRatio(
+                aspectRatio: 16 / 10,
+                child: newsImageWidget(b.text, alt: b.alt),
+              ),
+              // 右下角放大角标：告诉用户这张图能点开。
+              PositionedDirectional(
+                end: 8 * s,
+                bottom: 8 * s,
+                child: Container(
+                  padding: EdgeInsets.all(6 * s),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.42),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.zoom_out_map_rounded,
+                    size: 15 * s,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
           ),
         );
     }

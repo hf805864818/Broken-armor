@@ -60,19 +60,19 @@ Widget _pageHarness(
 
 void main() {
   group('FontScaleController', () {
-    test('默认 1.10，档位 11 段', () {
+    test('默认 1.00，档位 9 段', () {
       final c = FontScaleController(null);
 
-      // v1.5：默认倍率上调到 110%（用户反馈默认字号太小）。
-      expect(c.scale, 1.1);
-      expect(c.percent, 110);
+      // v1.7：滑块默认回 100%（v1.5 的 10% 补偿已搬到排版层 kTypeBoost）。
+      expect(c.scale, 1.0);
+      expect(c.percent, 100);
       expect(c.isDefault, isTrue);
-      expect(FontScaleController.divisions, 11);
+      expect(FontScaleController.divisions, 9);
     });
 
-    test('越界夹取：0.1 → 0.85，2.0 → 1.40', () {
+    test('越界夹取：0.1 → 0.85，2.0 → 1.30', () {
       expect(FontScaleController(0.1).scale, 0.85);
-      expect(FontScaleController(2.0).scale, 1.40);
+      expect(FontScaleController(2.0).scale, 1.30);
       expect(FontScaleController(0.1).isDefault, isFalse);
     });
 
@@ -83,11 +83,11 @@ void main() {
     });
 
     test('NaN / Infinity 回落默认值', () {
-      expect(FontScaleController(double.nan).scale, 1.1);
-      expect(FontScaleController(double.infinity).scale, 1.1);
+      expect(FontScaleController(double.nan).scale, 1.0);
+      expect(FontScaleController(double.infinity).scale, 1.0);
     });
 
-    test('stepTo 值变化才通知，reset 回 1.10', () {
+    test('stepTo 值变化才通知，reset 回 1.00', () {
       final c = FontScaleController(null);
       int hits = 0;
       c.addListener(() => hits++);
@@ -101,7 +101,7 @@ void main() {
       expect(hits, 1);
 
       c.reset();
-      expect(c.scale, 1.1);
+      expect(c.scale, 1.0);
       expect(hits, 2);
     });
   });
@@ -134,8 +134,8 @@ void main() {
       expect(extractNewsUrls('打开 https://a.b/c);'), <String>['https://a.b/c']);
     });
 
-    test('种子 6 条动态都带正文，且正文里的链接可抽出', () {
-      expect(seedNews.length, 6);
+    test('种子 7 条动态都带正文，且正文里的链接可抽出', () {
+      expect(seedNews.length, 7);
       for (final NewsItem n in seedNews) {
         expect(n.body, isNotEmpty, reason: '${n.id} 缺 body');
       }
@@ -230,7 +230,7 @@ void main() {
 
     TextScaler scaler() =>
         MediaQuery.textScalerOf(tester.element(find.byType(RootShell)));
-    expect(scaler().scale(10), 11);
+    expect(scaler().scale(10), 10);
 
     fontScale.stepTo(1.2);
     await tester.pump();
@@ -264,8 +264,8 @@ void main() {
 
     final Finder slider = find.byType(Slider);
     expect(slider, findsWidgets);
-    expect(tester.widget<Slider>(slider.first).value, 1.1);
-    expect(tester.widget<Slider>(slider.first).divisions, 11);
+    expect(tester.widget<Slider>(slider.first).value, 1.0);
+    expect(tester.widget<Slider>(slider.first).divisions, 9);
 
     tester.widget<Slider>(slider.first).onChanged!(1.15);
     await tester.pump();

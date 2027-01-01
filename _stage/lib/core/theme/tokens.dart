@@ -26,6 +26,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.border,
     required this.spec,
     required this.shadow,
+    required this.liquidTint,
+    required this.liquidRim,
+    required this.liquidSpecTop,
+    required this.liquidInner,
+    required this.liquidSheen,
+    required this.liquidGlow,
     required this.glowMint,
     required this.glowViolet,
     required this.glowAmber,
@@ -62,6 +68,14 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color spec;
   final List<BoxShadow> shadow;
 
+  // 液态玻璃层（v1.7 底栏）：低模糊 + 背景提饱和后的「活的」折射感。
+  final Color liquidTint; // 玻璃膜本体
+  final Color liquidRim; // 外缘 1.5px 亮边
+  final Color liquidSpecTop; // 上缘扫光亮线
+  final Color liquidInner; // 底部内阴影（厚度感）
+  final Color liquidSheen; // 缓慢斜向扫光
+  final Color liquidGlow; // 底部环境柔光
+
   // 极光柔光斑
   final Color glowMint;
   final Color glowViolet;
@@ -96,6 +110,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
     shadow: <BoxShadow>[
       BoxShadow(color: Color(0x73000000), blurRadius: 26, offset: Offset(0, 12)),
     ],
+    liquidTint: Color(0x14FFFFFF), // 20/255：只加一层薄膜，别把底罩灰
+    liquidRim: Color(0x8CFFFFFF), // 140/255
+    liquidSpecTop: Color(0xB0FFFFFF), // 176/255
+    liquidInner: Color(0x38000000), // 56/255
+    liquidSheen: Color(0x22FFFFFF), // 34/255
+    liquidGlow: Color(0x363DDC84), // 54/255
     glowMint: Color(0x363DDC84), // 54/255
     glowViolet: Color(0x308070FF), // 48/255
     glowAmber: Color(0x1AFFB254), // 26/255
@@ -128,6 +148,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
     shadow: <BoxShadow>[
       BoxShadow(color: Color(0x22111824), blurRadius: 22, offset: Offset(0, 10)),
     ],
+    liquidTint: Color(0x66FFFFFF), // 102/255：从 188 降下来，底栏不再白糊
+    liquidRim: Color(0xE6FFFFFF), // 230/255
+    liquidSpecTop: Color(0xC8FFFFFF), // 200/255
+    liquidInner: Color(0x1F111824), // 31/255
+    liquidSheen: Color(0x40FFFFFF), // 64/255
+    liquidGlow: Color(0x4010A860), // 64/255
     glowMint: Color(0x583DDC84), // 88/255
     glowViolet: Color(0x4C8070FF), // 76/255
     glowAmber: Color(0x3AFFB254), // 58/255
@@ -159,6 +185,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? border,
     Color? spec,
     List<BoxShadow>? shadow,
+    Color? liquidTint,
+    Color? liquidRim,
+    Color? liquidSpecTop,
+    Color? liquidInner,
+    Color? liquidSheen,
+    Color? liquidGlow,
     Color? glowMint,
     Color? glowViolet,
     Color? glowAmber,
@@ -188,6 +220,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
       border: border ?? this.border,
       spec: spec ?? this.spec,
       shadow: shadow ?? this.shadow,
+      liquidTint: liquidTint ?? this.liquidTint,
+      liquidRim: liquidRim ?? this.liquidRim,
+      liquidSpecTop: liquidSpecTop ?? this.liquidSpecTop,
+      liquidInner: liquidInner ?? this.liquidInner,
+      liquidSheen: liquidSheen ?? this.liquidSheen,
+      liquidGlow: liquidGlow ?? this.liquidGlow,
       glowMint: glowMint ?? this.glowMint,
       glowViolet: glowViolet ?? this.glowViolet,
       glowAmber: glowAmber ?? this.glowAmber,
@@ -222,6 +260,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
       border: Color.lerp(border, other.border, t)!,
       spec: Color.lerp(spec, other.spec, t)!,
       shadow: BoxShadow.lerpList(shadow, other.shadow, t) ?? shadow,
+      liquidTint: Color.lerp(liquidTint, other.liquidTint, t)!,
+      liquidRim: Color.lerp(liquidRim, other.liquidRim, t)!,
+      liquidSpecTop: Color.lerp(liquidSpecTop, other.liquidSpecTop, t)!,
+      liquidInner: Color.lerp(liquidInner, other.liquidInner, t)!,
+      liquidSheen: Color.lerp(liquidSheen, other.liquidSheen, t)!,
+      liquidGlow: Color.lerp(liquidGlow, other.liquidGlow, t)!,
       glowMint: Color.lerp(glowMint, other.glowMint, t)!,
       glowViolet: Color.lerp(glowViolet, other.glowViolet, t)!,
       glowAmber: Color.lerp(glowAmber, other.glowAmber, t)!,
@@ -251,6 +295,9 @@ abstract final class Blur {
   static const double orb = 24;
   static const double sheet = 24;
   static const double scrim = 18;
+
+  /// 液态玻璃：低 sigma 才透得出生动，14 以上整片糊成磨砂。
+  static const double liquid = 7;
 }
 
 extension TokensX on BuildContext {

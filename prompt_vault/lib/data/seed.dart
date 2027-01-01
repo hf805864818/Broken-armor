@@ -501,6 +501,37 @@ https://github.com/vbox-Ai/Broken-armor/releases
 参考：https://www.sqlite.org/fts5.html
 ''',
   ),
+  NewsItem(
+    id: 'n7',
+    channel: 'github',
+    title: 'v1.7 预览：液态底栏、图片正文与左右滑栏目',
+    summary: '底栏换成液态胶囊 + 独立搜索球，动态正文支持图片，三页左右滑切栏目。',
+    score: 128,
+    comments: 34,
+    tags: <String>['版本', '预览'],
+    unread: true,
+    timeAgo: '刚刚',
+    body: '''v1.7 的三处可见变化，先看两张图。
+
+# 液态底栏
+导航收进一枚液态胶囊，搜索球独立挂在右侧；点 tab 时薄荷高亮块滑动跟随。
+
+![v1.7 液态底栏与独立搜索球](assets/news/liquid-dock.png)
+
+# 左右滑切栏目
+首页、动态、收藏都能左右滑切分类，顶部胶囊跟着高亮。
+
+<img src="assets/news/news-flow.png" alt="左右滑切栏目的三页结构">
+
+# 图片正文
+正文里的 markdown 图片和 HTML `<img>` 都能渲染，点一下全屏，可双指放大到 4 倍。
+
+- 图片失败只占位，不会顶掉整页排版
+- 同一段里多张图互不干扰，没有共享 tag 的冲突
+
+完整改动记录：https://github.com/vbox-Ai/Broken-armor
+''',
+  ),
 ];
 
 /// 语料统计（首屏 StatCard 用）。

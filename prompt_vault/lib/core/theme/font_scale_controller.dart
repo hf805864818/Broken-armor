@@ -12,20 +12,23 @@ class FontScaleController extends ChangeNotifier {
   static const String prefsKey = 'app_font_scale';
 
   static const double min = 0.85;
-  static const double max = 1.40;
+  static const double max = 1.30;
   static const double step = 0.05;
-  /// 默认倍率 110%：v1.5 起正文基准字号上调一档（用户反馈「默认字体太小」）。
+  /// 默认倍率 100%（v1.7）：滑块一进来就是 100%，不再显示 110%。
+  /// v1.5 那次「正文偏小」的 10% 补偿已搬到排版层 `kTypeBoost`（见 typography.dart），
+  /// 所以这里回 100% 不会让字变小；上限从 140% 收到 130%，保持和 v1.6 相同的
+  /// 放大余量（1.30 / 1.00 ≈ 旧 1.40 / 1.10），避免页面在最大档挤爆。
   /// 必须落在 `min + n * step` 网格上，否则 `_normalize` 会把它吸到相邻档，`isDefault` 失效。
-  static const double def = 1.10;
+  static const double def = 1.00;
 
-  /// 滑块档数：0.85 → 1.40 每档 0.05，共 11 段。
+  /// 滑块档数：0.85 → 1.30 每档 0.05，共 9 段。
   static int get divisions => ((max - min) / step).round();
 
   double _scale;
 
   double get scale => _scale;
 
-  /// 1.10 → 110，显示用。
+  /// 1.00 → 100，显示用。
   int get percent => (_scale * 100).round();
 
   /// 是否为默认倍率（浮点容差比较）。
@@ -48,7 +51,7 @@ class FontScaleController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 恢复默认倍率（110%）。
+  /// 恢复默认倍率（100%）。
   void reset() => stepTo(def);
 }
 

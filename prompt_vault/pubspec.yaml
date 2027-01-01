@@ -26,3 +26,4 @@ flutter:
   generate: true
   assets:
     - assets/corpus/
+    - assets/news/
