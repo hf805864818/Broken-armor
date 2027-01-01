@@ -1,0 +1,34 @@
+# 统一换行：文本入库用 LF，二进制不碰
+* text=auto eol=lf
+
+*.dart      text eol=lf
+*.yaml      text eol=lf
+*.yml       text eol=lf
+*.md        text eol=lf
+*.json      text eol=lf
+*.py        text eol=lf
+*.html      text eol=lf
+*.xml       text eol=lf
+*.gradle    text eol=lf
+*.kts       text eol=lf
+*.sh        text eol=lf
+
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.webp      binary
+*.gif       binary
+*.ico       binary
+*.otf       binary
+*.ttf       binary
+*.zip       binary
+*.apk       binary
+*.aab       binary
+*.jar       binary
+
+# 语料与生成物：不参与 diff 统计膨胀
+corpus-real/** linguist-vendored
+prompt_vault/assets/corpus/** linguist-vendored
+prompt_vault/lib/l10n/gen/** linguist-generated
+_stage/lib/l10n/gen/** linguist-generated
+reader-real.html linguist-generated

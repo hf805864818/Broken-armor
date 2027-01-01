@@ -1,0 +1,115 @@
+{
+  "appTitle": "提示词库",
+  "navHome": "首页",
+  "navNews": "动态",
+  "navFavorites": "收藏",
+  "navSettings": "设置",
+  "homeEyebrow": "PROMPT VAULT",
+  "homeTitle": "提示词库",
+  "homeSubtitle": "离线可读 · 无需联网 · 变量可填",
+  "homeStatEntries": "条目",
+  "homeStatProviders": "提供方",
+  "homeStatSize": "语料",
+  "homeSynced": "上次同步 {when}",
+  "@homeSynced": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSectionAll": "全部条目",
+  "homeSectionRecent": "最近更新",
+  "homeSectionPinned": "置顶",
+  "homeSectionProviders": "提供方",
+  "homeSearchHint": "搜索条目、标签、提供方",
+  "newsTitle": "动态",
+  "newsSubtitle": "更新公告与社区讨论",
+  "newsOffline": "离线模式 · 显示本地缓存",
+  "newsUnread": "{count} 条未读",
+  "@newsUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "newsReleaseAssets": "发版产物",
+  "newsReadMore": "阅读原文",
+  "newsComments": "评论",
+  "newsPoints": "分",
+  "favoritesTitle": "收藏",
+  "favoritesAll": "全部",
+  "favoritesTags": "标签",
+  "favoritesRecent": "最近",
+  "favoritesPinned": "置顶",
+  "favoritesEmpty": "还没有收藏的条目",
+  "settingsTitle": "设置",
+  "settingsExportConfig": "导出配置",
+  "settingsLanguage": "语言 / Language",
+  "settingsFontSize": "正文字号",
+  "settingsLineHeight": "正文行高",
+  "settingsThemeMode": "外观模式",
+  "appearanceFollowSystem": "跟随系统",
+  "appearanceLight": "浅色",
+  "appearanceDark": "深色",
+  "syncOnStart": "启动时同步",
+  "syncWifiOnly": "仅 Wi-Fi 下载",
+  "syncNow": "立即同步",
+  "settingsSources": "语料与同步",
+  "settingsNotify": "新闻通知",
+  "settingsVersionLine": "{version} (build {build})",
+  "@settingsVersionLine": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "int"
+      }
+    }
+  },
+  "grpCorpus": "语料与同步",
+  "grpAppearance": "外观",
+  "grpHaptic": "交互与反馈",
+  "grpNews": "新闻",
+  "grpVersion": "版本与更新",
+  "grpCommunity": "社区与关于",
+  "grpPrivacy": "隐私",
+  "detailCopy": "复制",
+  "detailCopied": "已复制",
+  "detailProvenance": "来源与校验",
+  "detailVarCount": "{count} 个变量",
+  "@detailVarCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "detailOriginalLanguage": "原文语言",
+  "varsSheetTitle": "填充变量",
+  "varsSheetSubtitle": "变量只在本机替换，不上传",
+  "varsLivePreview": "预览",
+  "varsCopyMode": "复制方式",
+  "varsRemember": "记住这些值（60 秒）",
+  "diffSheetTitle": "版本对比",
+  "diffSheetOnlyChanges": "仅看变更",
+  "communityJoinGroups": "加入交流群",
+  "communityJoinGroupsSub": "4 个",
+  "communityQqTapHint": "点按复制群号",
+  "communityQqCopyCta": "复制群号",
+  "communityQqCopied": "已复制",
+  "communityQqSheetNotice": "纯本地操作 · 不会打开任何应用",
+  "communityQqFootnote": "群号以本页为准，如遇失效请在仓库提 issue。",
+  "communityQqEmpty": "暂无可用群号",
+  "languagePickerTitle": "语言",
+  "languagePickerSub": "界面语言，语料正文保持原文",
+  "languageSheetFootnote": "切换即时生效，弹层保持打开。",
+  "commonCopied": "已复制",
+  "commonCancel": "取消",
+  "commonRetry": "重试",
+  "commonDone": "完成",
+  "stateErrorTitle": "出错了",
+  "stateEmpty": "这里还没有内容"
+}

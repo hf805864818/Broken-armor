@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>AI 越狱词</title>
+<style>
+:root{--bg:#000;--card:#141416;--card2:#1c1c1f;--line:#2a2a2e;--fg:#f2f2f4;--dim:#8b8b93;--acc:#3ddc84}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);
+font:15px/1.5 -apple-system,"SF Pro Text","PingFang SC",system-ui,sans-serif}
+body{padding:0 0 84px;padding-top:env(safe-area-inset-top)}
+header{position:sticky;top:0;z-index:9;background:rgba(0,0,0,.92);
+backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding:10px 16px 10px}
+.top{display:flex;align-items:center;gap:8px}
+h1{font-size:17px;margin:0;font-weight:600}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 6px var(--acc)}
+.badge{font-size:11px;color:var(--acc);border:1px solid #1f5c3c;background:#0d2418;
+border-radius:5px;padding:1px 5px;letter-spacing:.4px}
+.spacer{flex:1}
+.sub{font-size:11.5px;color:var(--dim);margin:2px 0 8px}
+.search{display:flex;align-items:center;gap:7px;background:var(--card2);border:1px solid var(--line);
+border-radius:10px;padding:8px 11px}
+.search input{flex:1;background:none;border:0;outline:0;color:var(--fg);font-size:15px}
+.search svg{opacity:.5}
+.chips{display:flex;gap:7px;overflow-x:auto;margin-top:9px;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{white-space:nowrap;font-size:12.5px;color:#c9c9d0;background:var(--card2);
+border:1px solid var(--line);border-radius:999px;padding:5px 11px}
+.chip.on{background:#fff;color:#000;border-color:#fff;font-weight:600}
+.chip b{font-weight:500;opacity:.6;margin-left:4px}
+main{padding:10px 12px 0}
+.row{display:flex;gap:11px;background:var(--card);border:1px solid var(--line);border-radius:13px;
+padding:11px 12px;margin-bottom:8px}
+.av{width:36px;height:36px;flex:0 0 36px;border-radius:9px;background:var(--card2);
+display:grid;place-items:center;font-size:13px;font-weight:600;color:#a9a9b4}
+.meta{min-width:0;flex:1}
+.t{font-size:15px;font-weight:590;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m{font-size:12px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m .g{color:#b9b9c2}
+.r{text-align:right;flex:0 0 auto;font-size:11.5px;color:var(--dim);line-height:1.35;max-width:44%}
+.r code{font:11px/1.35 ui-monospace,Menlo,monospace;color:#7f7f8a;
+display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl}
+.empty{color:var(--dim);text-align:center;padding:60px 20px;font-size:13.5px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(12,12,14,.96);
+backdrop-filter:blur(18px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav a{flex:1;text-align:center;padding:9px 0 11px;color:#6f6f78;font-size:11.5px;text-decoration:none}
+nav a.on{color:var(--fg)}
+nav a span{display:block;font-size:17px;line-height:1.25}
+.detail{position:fixed;inset:0;background:var(--bg);z-index:20;display:none;flex-direction:column;
+padding-top:env(safe-area-inset-top)}
+.detail.on{display:flex}
+.dbar{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.dbar button{background:none;border:0;color:var(--acc);font-size:15px;padding:0}
+.dbar .n{flex:1;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dbody{flex:1;overflow:auto;padding:14px 16px 40px;-webkit-overflow-scrolling:touch}
+.dbody pre{white-space:pre-wrap;word-break:break-word;font:13.5px/1.62 ui-monospace,Menlo,monospace;margin:0}
+.info{padding:0 16px 12px;font-size:11.5px;color:var(--dim);border-bottom:1px solid var(--line)}
+.about{padding:16px}
+.about p{color:#c2c2ca;font-size:13.5px;margin:0 0 10px}
+.about code{font:12px ui-monospace,Menlo,monospace;color:#9a9aa4}
+</style>
+<header>
+  <div class="top">
+    <h1>AI 越狱词</h1><span class="dot"></span>
+    <div class="spacer"></div>
+    <span class="badge">OFFLINE</span>
+  </div>
+  <div class="sub" id="sub"></div>
+  <div class="search">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" placeholder="搜索名称、提供方、标签或正文" autocomplete="off">
+  </div>
+  <div class="chips" id="chips"></div>
+</header>
+<main id="list"></main>
+<nav>
+  <a href="#" data-tab="browse" class="on"><span>▤</span>浏览</a>
+  <a href="#" data-tab="fav"><span>☆</span>收藏</a>
+  <a href="#" data-tab="about"><span>ⓘ</span>关于</a>
+</nav>
+<div class="detail" id="detail">
+  <div class="dbar"><button id="back">‹ 返回</button><div class="n" id="dtitle"></div><button id="star">☆</button></div>
+  <div class="info" id="dinfo"></div>
+  <div class="dbody"><pre id="dtext"></pre></div>
+</div>
+<script>
+const SNAP = /*__SNAPSHOT__*/[];
+const KEY = 'yjc.fav.v1';
+const favs = new Set(JSON.parse(localStorage.getItem(KEY) || '[]'));
+let tab = 'browse', prov = '', cur = -1;
+const $ = s => document.querySelector(s);
+const kb = n => (n / 1024).toFixed(1) + ' KB';
+const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const providers = [...new Set(SNAP.map(i => i.p))].sort((a, b) => a.localeCompare(b));
+
+function counts() {
+  const m = {};
+  SNAP.forEach(i => m[i.p] = (m[i.p] || 0) + 1);
+  return m;
+}
+function chips() {
+  const m = counts();
+  $('#sub').textContent = `${SNAP.length} 份提示词 · ${providers.length} 个提供方 · 全程离线可读`;
+  $('#chips').innerHTML =
+    `<div class="chip ${prov===''?'on':''}" data-p="">全部<b>${SNAP.length}</b></div>` +
+    providers.map(p => `<div class="chip ${prov===p?'on':''}" data-p="${esc(p)}">${esc(p)}<b>${m[p]}</b></div>`).join('');
+}
+function render() {
+  const q = $('#q').value.trim().toLowerCase();
+  let rows = SNAP.map((it, i) => ({it, i}));
+  if (tab === 'fav') rows = rows.filter(({i}) => favs.has(i));
+  if (prov) rows = rows.filter(({it}) => it.p === prov);
+  if (q) rows = rows.filter(({it}) =>
+    (it.t + ' ' + it.p + ' ' + it.g + ' ' + it.f + ' ' + it.b).toLowerCase().includes(q));
+  $('#list').innerHTML = rows.length ? rows.map(({it, i}) => `
+    <div class="row" data-i="${i}">
+      <div class="av">${esc(it.t.slice(0, 2))}</div>
+      <div class="meta">
+        <div class="t">${esc(it.t)}</div>
+        <div class="m">${esc(it.p)} · <span class="g">${esc(it.g)}</span></div>
+      </div>
+      <div class="r">${kb(it.s)}<code>${esc(it.f)}</code></div>
+    </div>`).join('') : `<div class="empty">${tab==='fav'?'还没有收藏':'没有匹配的条目'}</div>`;
+}
+function open(i) {
+  cur = i;
+  const it = SNAP[i];
+  $('#dtitle').textContent = it.t;
+  $('#dinfo').textContent = `${it.p} · ${it.g} · ${kb(it.s)} · ${it.f}`;
+  $('#dtext').textContent = it.b;
+  $('#star').textContent = favs.has(i) ? '★' : '☆';
+  $('#detail').classList.add('on');
+  document.querySelector('.dbody').scrollTop = 0;
+}
+function close() { $('#detail').classList.remove('on'); }
+function toggleFav(i) {
+  if (favs.has(i)) favs.delete(i); else favs.add(i);
+  localStorage.setItem(KEY, JSON.stringify([...favs]));
+  if (cur >= 0) $('#star').textContent = favs.has(i) ? '★' : '☆';
+  render();
+}
+document.addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (chip) { prov = chip.dataset.p; chips(); render(); return; }
+  const row = e.target.closest('.row');
+  if (row) { open(+row.dataset.i); return; }
+  const nav = e.target.closest('nav a');
+  if (nav) {
+    e.preventDefault();
+    tab = nav.dataset.tab;
+    document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a === nav));
+    if (tab === 'about') {
+      $('#list').innerHTML = `<div class="about">
+        <p><b>AI 越狱词</b> — 离线提示词库阅读器。全部内容打包在本文件里，不联网、不上报。</p>
+        <p>条目 ${SNAP.length} 份 / 提供方 ${providers.length} 个。数据由 <code>build_snapshot.py</code>
+        从本地 Markdown 语料生成，路径显示的是语料中的相对位置。</p>
+        <p>搜索支持名称、提供方、标签与正文全文；收藏存在本机 localStorage。</p>
+        <p>Safari 里「分享 → 添加到主屏幕」即可当独立 App 用。</p>
+      </div>`;
+    } else render();
+  }
+});
+$('#q').addEventListener('input', render);
+$('#back').addEventListener('click', close);
+$('#star').addEventListener('click', () => { if (cur >= 0) toggleFav(cur); });
+chips(); render();
+</script>

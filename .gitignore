@@ -1,0 +1,68 @@
+# 仓库级忽略（Flutter 子工程另有 prompt_vault/.gitignore，两者叠加生效）
+
+# ---- Flutter / Dart 构建与缓存 ----
+/build/
+**/build/
+.dart_tool/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/coverage/
+**/doc/api/
+*.dill
+*.snapshot
+app.*.map.json
+app.*.symbols
+.widget_preview/
+
+# ---- Android 本机配置 ----
+**/android/local.properties
+**/android/.gradle/
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+**/*.jks
+**/key.properties
+
+# ---- iOS 本机配置 ----
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Flutter/Flutter.framework/
+**/ios/Flutter/Flutter.podspec
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Flutter/ephemeral/
+**/ios/Runner.xcworkspace/xcuserdata/
+**/ios/Runner.xcodeproj/xcuserdata/
+**/*.mobileprovision
+
+# ---- IDE / 编辑器 ----
+.idea/
+**/.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.history/
+*.swp
+
+# ---- Python 工具链 ----
+**/__pycache__/
+*.pyc
+*.pyo
+**/.pytest_cache/
+**/.venv/
+
+# ---- 本机临时日志（_stage/test_full.log 这类证据文件不在此列）----
+analyze.log
+test.log
+**/analyze.log
+**/test.log
+*.tmp
+*.bak.tmp
+
+# ---- 系统 ----
+.DS_Store
+Thumbs.db
+desktop.ini

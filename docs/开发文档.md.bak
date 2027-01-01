@@ -1,0 +1,2310 @@
+# Prompt Vault 开发文档
+
+| 项 | 值 |
+|---|---|
+| 产品代号 | Prompt Vault（暂定中文名「提示词库」） |
+| 文档版本 | **v2.1**（v2.0 之后并入 5 条追加需求：固定仓库 `vbox-Ai/Broken-armor` / 每次编译构建号自增 / App 内展示同款版本号 / 设置底部 Telegram 频道入口 / 设计补全 §13） |
+| 状态 | 设计定稿，待开工 |
+| 技术栈 | Flutter 3.27 / Dart 3.6，iOS 16+ / Android 12+ |
+| 设计语言 | iOS 26 Liquid Glass（玻璃层 + 折射 + 弹簧物理） |
+| 配套产出 | `ui/01-home-dark.png` `02-news-dark` `03-search-dark` `04-detail-dark` `05-settings-dark` `06-home-light` `07-settings-light`（v3 七屏，900×1950） |
+| 语料来源 | **主仓 `vbox-Ai/Broken-armor`**（`github.com/vbox-Ai/Broken-armor`，当前为空仓库，首次推送流程见 §6.12）+ 可选公开镜像（`0xeb/TheBigPromptLibrary` 已实测 185 个 md） |
+
+### 版本变更（v1.0 → v2.0）
+
+| # | 追加需求 | 落点 |
+|---|---|---|
+| 1 | 自适应深色 / 浅色，跟随系统或手动，无需重启 | §4.6、§6.6、§7.1、§7.9 |
+| 2 | 底部搜索键与底栏导航**物理分离**（两个独立玻璃体，24px 间隙） | §3.4、§7.4 |
+| 3 | 每个功能按键轻微震动反馈，可关、三档强度 | §4.7、§6.7 |
+| 4 | 仓库 CI 自动编译 iOS + Android 双产物 | §9.2 |
+| 5 | App 内自动弹窗检查 + 下载版本更新 | §4.9、§6.9 |
+| 6 | 底栏左四项（首页/新闻/收藏/设置）+ 右侧独立搜索圆键 | §3.4、§7.4、§11 |
+| 7 | 新闻页自动抓取 Telegram 与仓库的 AI 模型 / 提示词新闻 | §4.8、§6.8、§5.7 |
+| 8 | 同步、版本更新、版本号等全部设置项归入设置页（7 组） | §3.5、§11 |
+| 9 | 全部写入方案 + UI 重做 | 全文；§11 换 v3 七屏 |
+
+### 版本变更（v2.0 → v2.1）
+
+| # | 追加需求 | 落点 |
+|---|---|---|
+| 10 | 主仓固定为 `vbox-Ai/Broken-armor`（公开、`main`、当前空仓库），全部 raw / release / manifest 路径改指该仓 | §1.4、§5.1、§5.5、§6.12、§9.2、§12 |
+| 11 | **每次编译构建号自动 +1**，构建号是仓库根 `build_number` 的单调整数，CI 用 `github.run_number` 覆盖，App 内同款展示 | §4.9（F-80–F-83）、§6.10、§9.2 |
+| 12 | 设置页底部新增 **Telegram 频道**行，点击直接拉起 Telegram 打开 `https://t.me/Aivbox` | §3.5（第 6 组）、§4.11（F-84–F-86）、§6.11 |
+| 13 | 设置页底部新增「开源仓库」行，外链到 Broken-armor | §3.5、§4.11 |
+| 14 | 新增 §13「设计缺口与建议补充功能」P0/P1/P2 清单 | §13 |
+
+---
+
+## 1. 产品定位
+
+### 1.1 一句话
+
+**一个把「提示词 / 系统提示词 / 越狱模板」当语料库来管理的离线阅读器：启动自动从你自己的 Git 仓库增量同步，本地全文检索，玻璃质感的极简浏览体验。**
+
+### 1.2 目标用户
+
+| 用户 | 场景 | 关键诉求 |
+|---|---|---|
+| 提示词研究者 | 收集各家系统提示词做横向对比 | 分类、搜索、版本 diff |
+| 越狱/红队测试者 | 手上要有可检索的模板库 | 离线、快、标签 |
+| 应用开发者 | 抄结构、抄措辞、抄约束写法 | 复制整段、导出 md |
+| 语料维护者（你） | 仓库在改，手机上要能看最新 | 启动自动更新、不要手动导入 |
+
+### 1.3 竞品对比
+
+| 产品 | 形态 | 自动更新 | 离线 | 全文检索 | 分类 | 液态 UI |
+|---|---|---|---|---|---|---|
+| 「AI越狱词」类小程序 | 在线列表 + 详情页 | 服务端推 | ✗ | 弱（标题匹配） | 固定几类 | ✗ |
+| PromptHero | Web 图库 | ✗ | ✗ | 标题 | 标签 | ✗ |
+| System Prompts Leaks（Notion） | Notion 数据库 | ✗ | 半 | Notion 搜索 | 分库 | ✗ |
+| TheBigPromptLibrary | GitHub 仓库 | git pull | ✓ | GitHub 代码搜索 | 目录 | ✗ |
+| 自建单文件 HTML（本项目上一版） | 单 html，数据内联 | ✗ 需重跑脚本 | ✓ | 前端 filter | 硬编码 | ✗ |
+| **Prompt Vault** | 原生 App | **✓ 启动即拉** | **✓** | **✓ FTS5 + 拼音** | **✓ 自定义映射** | **✓** |
+
+### 1.4 差异点（只做这三件）
+
+1. **仓库即数据源**：不内置语料，不依赖服务端。主仓 `vbox-Ai/Broken-armor` 里加一个文件，App 下次启动就多一条；版本号（`version.json` + `build_number`）、CI 产物、下载直链也全部挂在这个仓库上，不存在第二个后台。
+2. **搜索是一等公民**：全文 + 提供方 + 标签 + 拼音首字母，300ms 内出结果，键盘不收起。
+3. **Glass 不是贴图**：底栏、搜索框、卡片都从背后实时取样模糊，滚动时折射内容跟着变。
+
+---
+
+## 2. 术语表
+
+| 术语 | 含义 |
+|---|---|
+| 提供方 Provider | 语料归属（Anthropic / OpenAI / DeepSeek / xAI …），由路径首段推导 |
+| 条目 Entry | 一个 md 文件 = 一条提示词 |
+| manifest | 仓库侧的索引文件，列出所有条目及其 sha256 |
+| 快照 Snapshot | 某次同步后的完整 manifest 副本，用于回滚 |
+| 液态玻璃 Glass | 取样背景 → 高斯模糊 → 叠白雾 → 顶部高光 → 圆角裁切 → 发丝描边 |
+| 冻结 Bottom Fade | 列表底部向背景色的渐进遮罩，让底栏浮起来 |
+
+---
+
+## 3. 信息架构
+
+### 3.1 页面树
+
+```
+RootShell（底栏 = 4 项胶囊 + 1 个独立搜索圆键，两块玻璃互不相连）
+├── 首页 Home          统计卡 + 提供方 chip + 条目列表（最近更新优先）
+├── 新闻 News          聚合流：Telegram / 仓库 release / HN / Reddit
+├── 收藏 Favorites     收藏 / 置顶 / 最近阅读
+├── 设置 Settings      6 组：语料与同步 / 外观 / 交互与反馈 / 新闻 / 版本与更新 / 隐私
+└── 搜索 Search        独立圆键唤起，全屏玻璃面板（不是 tab，不占底栏槽位）
+└── 详情 Detail（push，无底栏，玻璃工具栏 + 底部操作胶囊）
+    └── 版本 Diff（sheet）
+    └── 分享 / 导出（系统 sheet）
+```
+
+> 设计稿对应：`01-home-dark` = 首页，`02-news-dark` = 新闻，`03-search-dark` = 搜索面板，`04-detail-dark` = 详情，`05-settings-dark` / `07-settings-light` = 设置，`06-home-light` = 浅色首页。
+
+### 3.2 主流程
+
+```
+冷启动
+ ├─ 读 ThemeStore（异步 < 16ms）→ 首帧就用正确主题，不闪白
+ ├─ 读本地 SQLite（立即出列表，< 120ms）
+ ├─ 后台三条并行任务（互不阻塞）
+ │   ├─ SyncService.kick()      GET manifest.json (If-None-Match: <etag>)
+ │   │   ├─ 304 → 写 last_checked_at → 结束
+ │   │   └─ 200 → diff(sha256) → 并发 4 拉正文 → 校验 → 写库 → 重建 FTS
+ │   ├─ NewsService.refresh()   读缓存先出流，再按 30min 节流抓取
+ │   └─ UpdateService.check()   静默拉 version.json，有新版本才弹窗
+ └─ 用户点条目 → 详情（正文已在库，秒开）
+```
+
+### 3.3 导航模型
+
+| 交互 | 行为 |
+|---|---|
+| 点 4 项 tab | 切换，保持各自滚动位置（`IndexedStack`），触发 `selectionClick` 触感 |
+| 点右侧搜索圆键 | 圆键自身放大 + 弹出全屏玻璃搜索面板，键盘弹起，底栏整体淡出 |
+| 底栏上滑 | 隐藏，内容区扩展；下滑回显（滚动方向驱动）。搜索圆键与底栏同步隐藏 |
+| 详情返回 | 手势右滑 / 左上圆形玻璃按钮 |
+| 长按条目 | `mediumImpact` + 上下文菜单（收藏/置顶/复制路径/删除） |
+
+### 3.4 底栏与搜索键的物理分离（硬需求 #2 / #6）
+
+这是 v2 的视觉主张：**导航是一块玻璃，搜索是另一块，中间留真空隙**。不是「同一根胶囊里的第五个槽」。
+
+```
+屏宽 900（设计稿像素），底栏基线 y=1798–1910
+
+  ┌──────────────────────────────┐   ╭────╮
+  │  首页   新闻   收藏   设置    │   │ 🔍 │
+  └──────────────────────────────┘   ╰────╯
+  NAV_BOX (40,1806,724,1902)      SBOX (748,1798,860,1910)
+        宽 684                        宽 112（正圆 r=56）
+
+  684 ──┐                             ┌── 748
+        └──────── 间隙 24px ──────────┘
+```
+
+| 规格 | 导航胶囊 | 搜索圆键 |
+|---|---|---|
+| 外框 | `(40,1806)–(724,1902)`，高 96，圆角 48 | `(748,1798)–(860,1910)`，边长 112，正圆 |
+| 玻璃 | `tint=tint_dock`、`blur=24`、`spec_alpha=54` | `tint=tint_dock+18`（比导航更实一点，强调可点）、`blur=24`、`spec_alpha=64` |
+| 阴影 | `spread=26, dy=12` | 同左（两个独立阴影，不做连通投影） |
+| 激活态 | mint 胶囊 `fill α46/54` + `outline α120/150`，mint 图标 + mint 文字 | 无激活态；按下时 mint 描边 + `lightImpact` |
+| 触感 | `selectionClick` | `lightImpact`（更重一档，因为它是动作不是切换） |
+| 无障碍 | 4 个 `semanticLabel`，激活播报「已选中」 | `semanticLabel="搜索"`，命中区 112×112 ≥ 44pt |
+
+实现要点：
+- 两块各自 `GlassSurface`，共用一个 `Row` + `Spacer` 布局，**不要**用一个 `Container` 内嵌两个圆角区域——那样 `BackdropFilter` 会整块取样，之间那 24px 会变成一整片模糊玻璃，分离感消失。
+- 间隙必须 ≥ 20px（视觉可辨）且 ≤ 32px（不至于像两块错位）。取 24。
+- 小屏（宽 < 360dp）时导航胶囊宽按 `屏宽 - 40 - 112 - 24 - 40` 自适应，不缩间隙。
+
+### 3.5 设置页信息架构（硬需求 #8）
+
+**所有**配置项只在设置页，别处不重复入口。页面 = 一张大滚动列表，**7 个玻璃分组卡**，行高 74，组间距 14。
+
+| # | 组 | 行 | 类型 | 默认 |
+|---|---|---|---|---|
+| 1 | 语料与同步 | 启动自动同步 | toggle | 开 |
+| | | 仅 Wi-Fi 同步 | toggle | 开 |
+| | | 立即同步（副行「2 分钟前 · 184 条 · 3 个 manifest · 0 个失败」） | chev | 同步中 34% |
+| 2 | 外观 | 深浅模式（跟随系统 / 浅色 / 深色，分段控件） | seg | 跟随系统 |
+| | | 正文字号 | chev | 17 |
+| | | 行距 | chev | 1.6× |
+| 3 | 交互与反馈 | 按键震动 | toggle | 开 |
+| | | 震动强度（轻 / 中 / 重） | chev | 中等 |
+| 4 | 新闻 | 抓取源（Telegram / GitHub / HN / Reddit，7 个） | chev | 7 |
+| | | 抓取频率 | chev | 30 分钟 |
+| | | 仓库新闻源（release / commit / manifest diff） | chev | 全开 |
+| | | 新条目通知 | toggle | 开 |
+| 5 | 版本与更新 | 当前版本（副行「构建号每次编译自动 +1 · 构建时间 · 提交号」） | 只读 | `1.3.0 (42)` |
+| | | 检查更新 | chev | 有新版本 v1.3.1（mint） |
+| | | 自动检查与下载 | toggle | 开 |
+| | | 更新通道（稳定 / 预览） | chev | 稳定 |
+| 6 | **社区与关于** | **Telegram 频道**（`ico_plane` 图标 + `@Aivbox` + ↗ 外链） | ext | 跳转 |
+| | | **开源仓库**（副行 `vbox-Ai/Broken-armor · CI 产物与 version.json` + ↗） | ext | 跳转 |
+| 7 | 隐私 | 崩溃日志 | chev | 3 条 |
+| | | 剪贴板 60 秒自动清空 | toggle | 关 |
+| | | Face ID 解锁 | toggle | 关 |
+| | | 隐藏条目 | chev | 3 |
+
+顶部标题副行显示 `1.3.0 (build 42) · 有新版本 v1.3.1`，状态点是 **amber**（有新版本）而不是 mint（已最新）——避免和 §4.9 的橙色更新提示冲突。标题右侧常驻「导出配置」（`ink_soft`，不是主按钮）。
+
+**第 6 组是 v2.1 新增**，也是页面上唯一的外链组：两行都用 `ext` 语义（右端画 ↗ 而不是 ›），点击不等网络往返直接 `url_launcher`（§6.11）。Telegram 行走 `badge` 变体——46×46 圆角 14 的 azure tint 底 + 白色纸飞机，label 起点右移 58px，视觉上把「社区」和上面的配置组区分开。
+
+> **UI 稿折叠说明**：`ui/mock3.py` / `05-settings-dark.png` / `07-settings-light.png` 为了在一屏 1950px 内露出全部 7 组，把上面若干行折成副标题——「震动强度」并入「按键震动」副行、去掉独立的「数据源」行（manifest 数量写进「立即同步」副行）、「抓取频率」并入「抓取源」副行、「自动检查」与「下载」并成一行。上表是**实现契约**，mock 是**视觉稿**：行数不同不算不一致，但标签文字、默认值、组顺序必须一致。
+
+> 设置页**不出现**：搜索入口、收藏入口、条目列表。这些属于其他 tab。
+
+---
+
+## 4. 功能清单（P0 / P1 / P2）
+
+优先级定义：**P0 = 首个可用版本必须有，缺了不算产品**；P1 = 第二个版本补齐；P2 = 有更好，可延后。
+
+### 4.1 数据层
+
+| 编号 | 功能 | P | 说明 | 验收标准 |
+|---|---|---|---|---|
+| F-01 | 启动自动同步 | P0 | 冷启动 / 回前台触发一次，节流 5 分钟 | 改仓库一条 md，冷启动后 App 内可见新内容 |
+| F-02 | manifest 协议 | P0 | 仓库根放 `manifest.json`（格式见 §5.1） | 非法 manifest 不崩，降级为目录扫描 |
+| F-03 | 多源 fallback | P0 | `raw.githubusercontent.com` → `cdn.jsdelivr.net/gh` → `gitee 镜像`（可配） | 断主源仍能同步成功，日志记录走了哪条 |
+| F-04 | 条件请求 | P0 | 存 `ETag` + `Last-Modified`，`If-None-Match` | 无变更时 304，流量 < 2 KB |
+| F-05 | sha256 增量 | P0 | 逐条比对，只拉变化的正文 | 改 1 条时只发 1 个正文请求 |
+| F-06 | 离线缓存 | P0 | 正文、索引、收藏全本地；无网可读全量 | 飞行模式启动，全部条目可读可搜 |
+| F-07 | 快照与回滚 | P1 | 每次成功同步存一份 manifest 副本，保留最近 10 份 | 回滚到上一快照后条目数与内容一致 |
+| F-08 | 多仓库聚合 | P1 | 数据源列表，可加多个 repo（含只读镜像） | 两仓库条目合并显示，来源可区分 |
+| F-09 | 网络策略 | P1 | 仅 Wi-Fi 更新 / 蜂窝下只用缓存 / 手动同步 | 蜂窝下不产生正文流量（可用抓包验证） |
+| F-10 | 断点与重试 | P1 | 单条失败重试 2 次（指数退避），失败不阻塞其余 | 模拟 1 条 404，其余 183 条仍入库 |
+| F-11 | 后台刷新 | P2 | iOS BGTaskScheduler / Android WorkManager | 后台能完成一次增量同步 |
+| F-12 | 内容校验展示 | P2 | 详情页显示 sha256 前 8 位，可复制比对 | 与 `sha256sum` 结果一致 |
+
+### 4.2 阅读层
+
+| 编号 | 功能 | P | 说明 | 验收标准 |
+|---|---|---|---|---|
+| F-13 | 全文搜索 | P0 | FTS5，标题 + 正文 + 标签；结果带命中片段与高亮 | 输入 2 字，< 300ms 出结果（184 条语料） |
+| F-14 | 分类筛选 | P0 | 提供方 chip 横向滚动，多选 | 选中 2 个提供方，列表与计数同步 |
+| F-15 | 标签筛选 | P0 | front-matter `tags` 解析进库 | 点标签 chip 直接过滤 |
+| F-16 | Markdown 渲染 | P0 | 标题/列表/引用/表格/代码块 + 高亮 | 复杂 md 无错位，代码块可横向滚动 |
+| F-17 | 阅读设置 | P0 | 字号 12–24、行距 1.2–2.0、行宽（满宽/窄栏）、字体（等宽/衬线） | 改完立即生效并持久化 |
+| F-18 | 收藏 | P0 | 星标，玻璃按钮 + Haptic | 收藏后出现在收藏 tab，立即 |
+| F-19 | 阅读历史 | P1 | 最近 50 条，按时间倒序 | 阅读后出现在「最近」分组 |
+| F-20 | 目录锚点 | P1 | 按 `#` 标题生成，右侧浮标可跳 | 跳转位置准确，浮标不遮挡正文 |
+| F-21 | 关键词高亮 | P1 | 从搜索进入时正文内高亮命中词 | 高亮词与搜索词一致，可上下跳 |
+| F-22 | 版本 diff | P1 | 同一条目前后两次同步的正文差异，行级 | 显示 +/− 行数与 diff 着色 |
+| F-23 | 导出 / 分享 | P1 | md / txt / json，`share_plus` 系统面板 | 导出的 md 与仓库原文逐字节相同 |
+| F-24 | 复制整段 | P0 | 复制全文 / 复制选中；带轻提示 | 剪贴板内容与原文 sha256 一致 |
+| F-25 | 拼音首字母搜索 | P2 | `rgrm` → 命中「人格框架」相关 | 输入首字母能命中中文标题 |
+
+### 4.3 组织层
+
+| 编号 | 功能 | P | 说明 | 验收标准 |
+|---|---|---|---|---|
+| F-26 | 自定义分类 | P1 | `categories.json` 把条目映射到自定义分类（不影响仓库） | 改映射后列表分组变化，仓库零改动 |
+| F-27 | 置顶 | P1 | 单条置顶到列表顶部 | 置顶跨同步保留 |
+| F-28 | 批量标记 | P2 | 多选 → 加标签 / 归档 / 隐藏 | 批量操作 100 条 < 1s |
+| F-29 | 回收站 | P2 | 删除进回收站，30 天清理 | 恢复后索引重建正确 |
+| F-30 | 排序 | P1 | 更新时间 / 标题 / 体积 / 提供方 | 排序切换无闪烁 |
+
+### 4.4 安全与隐私
+
+| 编号 | 功能 | P | 说明 | 验收标准 |
+|---|---|---|---|---|
+| F-31 | 纯本地 | P0 | 无账号、无埋点、无第三方 SDK 上报；仅同步请求外连 | 抓包只有 manifest 与 raw 请求 |
+| F-32 | Face ID 锁 | P1 | 冷启动 / 回前台 30s 后要求生物解锁 | 后台切换回来必须验证 |
+| F-33 | 隐藏条目 | P1 | 标记后列表不显示，搜索需「显示隐藏」开关 | 隐藏条目不在默认搜索里出现 |
+| F-34 | Token 安全 | P1 | 私有仓库 PAT 存 Keychain / Keystore，不进备份明文 | `flutter_secure_storage` 读取成功 |
+
+### 4.5 同步与跨设备
+
+| 编号 | 功能 | P | 说明 | 验收标准 |
+|---|---|---|---|---|
+| F-35 | 收藏云同步 | P2 | WebDAV / iCloud Drive 同步 `favorites.json` | 两台设备收藏 30s 内一致 |
+| F-36 | 多设备状态 | P2 | 记住每台设备的最后同步时间与快照 id | 冲突时以时间戳新者胜 |
+| F-37 | 仓库回写 | P2 | 在 App 内新建条目 → 生成 md → 提 PR（PAT） | 生成的 md 通过仓库 CI 格式校验 |
+
+### 4.6 主题与深浅模式（硬需求 #1）
+
+| 编号 | 功能 | P | 说明 | 验收标准 |
+|---|---|---|---|---|
+| F-46 | 三态主题 | P0 | `ThemeMode.system / light / dark`，设置页分段控件选择；`system` 时订阅 `MediaQuery.platformBrightness` 变化 | 系统切深浅，App 200ms 内跟随，不重启、不丢滚动位置 |
+| F-47 | 双套设计令牌 | P0 | `Palette` 抽象 + `darkTokens` / `lightTokens`，见 §7.1；所有组件只读 `AppTokens.of(context)`，不硬编码颜色 | 全仓 `grep Color(0x` 只在 tokens 文件里出现 |
+| F-48 | 首帧不闪白 | P0 | 主题偏好存 `SharedPreferences` 同步读取（不走异步 await 再 build），或启动时用 `WidgetsBinding` 前读一次缓存 | 深色模式下冷启动无白闪帧 |
+| F-49 | 玻璃浅色参数 | P0 | 浅色下玻璃 tint / border / shadow 全部另给值（§7.1），不是深色值调透明度 | 浅色截图与 `07-settings-light.png` 目视一致 |
+| F-50 | 状态栏与导航栏 | P0 | `SystemUiOverlayStyle` 随主题切；iOS 状态栏图标深浅自动 | 切主题时状态栏图标颜色同步 |
+| F-51 | 手动覆盖系统 | P1 | 用户选「浅色」而系统是深色时，以用户选择为准并保持 | 重启后仍记住手动选择 |
+
+### 4.7 触感反馈（硬需求 #3）
+
+| 编号 | 功能 | P | 说明 | 验收标准 |
+|---|---|---|---|---|
+| F-52 | 底栏点击震动 | P0 | tab 切换 `HapticFeedback.selectionClick` | 每次切换都有一次轻震，不连发 |
+| F-53 | 搜索圆键震动 | P0 | 按下 `lightImpact`，展开面板时不再震 | 一次点击只有一次触感 |
+| F-54 | 卡片 / 按钮 | P0 | 条目卡、收藏星、复制、导出胶囊：`lightImpact`；长按菜单：`mediumImpact` | 无「点了没反应」的无反馈按钮 |
+| F-55 | 开关与分段 | P0 | toggle 翻动 `selectionClick`，分段控件换档 `selectionClick` | 与系统设置手感一致 |
+| F-56 | 全局开关 | P0 | 设置 → 交互与反馈 → 按键震动（默认开） | 关掉后全 App 零震动（不含系统级） |
+| F-57 | 三档强度 | P1 | 轻 = `selectionClick`、中 = `lightImpact`、重 = `mediumImpact`；经 `HapticService` 统一分发 | 三档在真机上体感可区分 |
+| F-58 | 不被节流吞掉 | P1 | 同一次手势内多处调用只震一次（`_lastFiredAt` 50ms 去抖） | 连续快速点 5 次底栏不会震成一串 |
+
+### 4.8 新闻聚合（硬需求 #7）
+
+目标：**不建服务端**，App 直接抓公开源，缓存到本地，离线可读。
+
+| 编号 | 功能 | P | 说明 | 验收标准 |
+|---|---|---|---|---|
+| F-59 | Telegram 频道抓取 | P0 | 主路径 `https://t.me/s/<channel>` 取 HTML，`div.tgme_widget_message_text` 提正文 + 时间 + 链接；失败降级 RSSHub `/telegram/channel/<name>`；再失败用 Bot API `getUpdates`（需用户填 token，不默认） | 配 4 个频道，首屏 30 条内出现 3 个频道的条目 |
+| F-60 | 仓库新闻 | P0 | `releases.atom`（新 tag）+ manifest `generated_at` 变化 + 最近 commit 标题（`api.github.com/repos/<r>/commits`，匿名 60/h 够用） | 上游发 release 后 30 分钟内出现在新闻页 |
+| F-61 | 模型厂商动态 | P1 | HN Algolia `https://hn.algolia.com/api/v1/search_by_date?query=<kw>&tags=story`、Reddit `https://www.reddit.com/r/LocalLLaMA/.rss`（改 UA） | 关键词命中率抽检 ≥ 80% |
+| F-62 | 统一模型 | P0 | `news_item(id, source, channel, title, summary, url, published_at, fetched_at, thumb, tags, read, saved)`，见 §5.7 | 不同源条目在同一列表内按时间混排 |
+| F-63 | 去重 | P0 | URL 归一（去 utm_*、去尾斜杠、去协议差）+ 标题 simhash 汉明距离 ≤ 3 视为同条 | 同一 release 被两源抓到只出现一次 |
+| F-64 | 排序打分 | P1 | `score = 0.5·新鲜度 + 0.3·源权重 + 0.2·关键词命中`；新鲜度 `exp(-Δt/36h)` | 6 小时内的条目永远排在前一天前面 |
+| F-65 | 抓取节流 | P0 | 前台进页面强制刷（节流 5 分钟）；后台 30 分钟一次；单源连续 3 次失败指数退避到 6 小时 | 抓包确认未超频 |
+| F-66 | 离线缓存 | P0 | 条目落库，图片只存 URL，滚动时才懒加载；断网显示缓存 + 「离线」角标 | 飞行模式可读全部已抓条目 |
+| F-67 | 未读与保存 | P1 | 未读点、长按「存到收藏」进收藏 tab（复用 F-18） | 已读状态持久化 |
+| F-68 | 新条目通知 | P2 | `flutter_local_notifications` 本地通知，仅「自己的仓库有 release」可开启 | 通知点开直达新闻卡片 |
+
+> **抓取合法性边界（写进代码注释）**：只抓公开页面、只做个人阅读缓存、频率 ≤ 30 分钟、带明确 UA、不绕过任何登录或付费墙、不转载图片到自有服务器。Telegram 频道若设为私有（`t.me/s/` 返回空），该源标记为不可用而不是重试轰炸。
+
+### 4.9 版本与更新（硬需求 #5）
+
+| 编号 | 功能 | P | 说明 | 验收标准 |
+|---|---|---|---|---|
+| F-69 | 版本号读取 | P0 | `package_info_plus` 取 `version` + `buildNumber`，设置页第 5 组只读显示 | 显示值与 `pubspec.yaml` 一致 |
+| F-70 | 远程版本清单 | P0 | `GET https://<host>/promptvault/version.json`，结构见 §6.9；CDN 缓存 5 分钟 | 改 version.json，App 下次检查能读到 |
+| F-71 | 自动检查 | P0 | 冷启动后 3s + 每 6 小时一次（前台）；失败静默，不打扰 | 抓包确认无失败弹窗 |
+| F-72 | 三态弹窗 | P0 | 普通（可稍后）/ 强制（`force=true` 或当前版本 < `min_supported`，不可关闭）/ 静默（`silent=true` 只红点，不弹） | 三种状态各有一张截图 |
+| F-73 | Android 下载安装 | P0 | 优先 `in_app_update`（Google Play 分发）；非 Play 通道 → `url_launcher` 打开 APK 直链，App 内用 `dio` 下载到 `getExternalStorageDirectory` + `OpenFilex.open` 触发安装器 | 真机走通「下载 → 安装器 → 更新」 |
+| F-74 | iOS 更新 | P0 | **只能跳 App Store**：`itms-apps://itunes.apple.com/app/id<APP_ID>`；不能侧载、不能热更、不能自签安装 | 点更新跳到商店页 |
+| F-75 | 更新说明 | P0 | `notes` 支持 markdown 列表，弹窗内滚动，玻璃卡片 | 长 notes 不溢出 |
+| F-76 | 灰度与降级 | P1 | `version.json` 支持 `channel`（stable/beta）与 `min_supported`；低于 `min_supported` 的版本强制更新 | 模拟旧版本 → 强制弹窗不可关 |
+| F-77 | 设置页入口 | P0 | 第 5 组「检查更新」chev 行，点后转菊花 2s 出结果 | 与自动检查共用同一 service |
+| F-80 | 构建号自增 | P0 | 版本号拆两段：`major.minor.patch` **手写**（语义版本，改功能才动）+ `build` **整数自增**（每次编译必 +1）。单一真源 = 仓库根 `build_number` 文件，`tool/bump_build.dart` 读 → +1 → 写回 → 打印 `--build-number=N` | 连跑两次 `dart run tool/bump_build.dart`，`build_number` 文件从 42 变 44，`pubspec.yaml` 的 `version:` 末段同步 |
+| F-81 | CI 构建号覆盖 | P0 | 本地开发用 `build_number` 递增；GitHub Actions 里改传 `github.run_number`（单调、跨 job 不撞车、可回溯到 run 页），并把它写回 `build_number` 后再提交，使本地与 CI 的号段不打架 | `build.yml` 跑完后 release 里 APK 的 `versionCode` == 那次 run 的 `run_number` |
+| F-82 | 构建元数据注入 | P0 | 编译期 `--dart-define` 注入三项：`APP_VERSION`（`1.3.0`）、`APP_BUILD`（`42`）、`BUILD_TIME`（ISO8601）+ `GIT_SHA`（`a1b2c3d`，7 位）。App 内 `AppVersion` 优先读 `String.fromEnvironment`，缺失时回落 `package_info_plus` | 断网状态打开设置页，仍能看到 `1.3.0 (42)`、构建时间、提交号 |
+| F-83 | 版本展示格式 | P0 | 全 App 统一一个格式串：设置页副行 `1.3.0 (build 42)`、版本组当前版本值 `1.3.0 (42)`、关于页三行（版本 / 构建 / 提交）、崩溃日志头一行 `app=1.3.0+42 sha=a1b2c3d`。**禁止**在别处手写版本字符串 | `grep -rnE "1\.[0-9]+\.[0-9]+" lib/` 只命中 `AppVersion` 一个文件 |
+
+### 4.10 扩展
+
+| 编号 | 功能 | P | 说明 | 验收标准 |
+|---|---|---|---|---|
+| F-38 | AI 摘要 | P2 | 调用户自己的 key（BYOK）生成一句摘要与标签建议 | 无 key 时功能隐藏，不报错 |
+| F-39 | 可用性评分 | P2 | 词数 / 结构完整性 / 约束密度打分排序 | 分数与人工抽查相关性可接受 |
+| F-40 | BYOK 试跑 | P2 | 用条目正文在本地 runner 里试跑一次 | 请求参数可查看、可复制 |
+| ~~F-41~~ | ~~RSS / releases 订阅~~ | — | **已并入 F-60 / F-68**（新闻聚合 + 本地通知） | — |
+| F-42 | 桌面小组件 | P2 | 随机一条 / 最近同步时间 | widget 与 App 数据一致 |
+| F-43 | Siri Shortcuts | P2 | 「搜提示词」「同步一下」 | 快捷指令可唤起并带参 |
+| F-44 | URL Scheme | P2 | `promptvault://entry/<slug>` 深链 | 点链直达详情 |
+| F-45 | 统计面板 | P2 | 条目数、按提供方分布、增量趋势 | 数据来自本地库，不联网 |
+| F-78 | 新闻深链 | P2 | `promptvault://news/<id>` | 点链直达新闻详情 |
+| F-79 | 配置导入导出 | P2 | 设置页右上「导出配置」→ json（主题/字号/源列表，不含 token） | 换机导入后设置一致 |
+
+### 4.11 社区入口（v2.1 新增）
+
+| 编号 | 功能 | P | 说明 | 验收标准 |
+|---|---|---|---|---|
+| F-84 | 设置底部署名行 | P0 | 设置页第 6 组「社区与关于」第一行：`ico_plane` 图标 + 标题「Telegram 频道」+ 副行「@Aivbox · 版本公告 · 提示词更新」+ 右值 `@Aivbox`（mint）+ ↗。位置固定在页尾可见区，不随配置项变动 | 七屏稿 05/07 里该行完整落在滚动淡出线上方，无透字无重叠 |
+| F-85 | 频道跳转与降级 | P0 | 三级链路：① `tg://resolve?domain=Aivbox`（原生 App 深链，能直接落到频道内）→ ② 失败/未装则 `https://t.me/Aivbox`（`LaunchMode.externalApplication`）→ ③ 两跳都返回 false 时 `Clipboard.setData` 复制链接 + SnackBar「链接已复制，去浏览器打开 @Aivbox」。全程不弹选 App 的系统菜单 | 装 Telegram 的真机点了直达频道；卸载 Telegram 后点了走浏览器；飞行模式下点了出复制提示 |
+| F-86 | 长按复制 + 关于页同款 | P1 | 频道行与仓库行支持长按 → 复制链接 + 轻触感（`HapticFeedback.selectionClick`）；关于页（§3.1 页面清单里的「关于」）底部同样两行入口，与设置页共用同一个 `CommunityLinkTile` 组件，不复制代码 | 两处点击行为一致，`grep` 只命中一个 `CommunityLinkTile` 实现 |
+
+> **链接常量只在一个文件**：`lib/core/links.dart` 里 `const telegramChannel = 'https://t.me/Aivbox';`、`const telegramChannelHandle = '@Aivbox';`、`const repoOwner = 'vbox-Ai';`、`const repoName = 'Broken-armor';`。UI 层与 NewsService 都从这里取，改频道只改这一处。
+
+---
+
+## 5. 数据契约
+
+### 5.1 manifest.json
+
+放仓库根目录（或 `manifest/` 子目录，App 里配路径）。**生成方式**：本地脚本 `build_manifest.py` 遍历目录写 json，仓库 CI 或 pre-commit 钩子跑一次。主仓固定为 `vbox-Ai/Broken-armor`，`repo` / `branch` 两个字段就是 App 拼接 raw 地址的来源，别写成别的仓。
+
+```json
+{
+  "schema": 1,
+  "repo": "vbox-Ai/Broken-armor",
+  "branch": "main",
+  "generated_at": "2027-01-01T05:20:11+08:00",
+  "build": 42,
+  "count": 184,
+  "providers": ["Anthropic", "OpenAI", "DeepSeek", "xAI", "Notion", "Copilot"],
+  "entries": [
+    {
+      "path": "SystemPrompts/Anthropic/20240712-Claude3.5 Sonnet.md",
+      "slug": "anthropic/claude-3-5-sonnet",
+      "title": "Claude 3.5 Sonnet 系统提示词",
+      "provider": "Anthropic",
+      "tags": ["人格框架", "system-prompt"],
+      "bytes": 12702,
+      "sha256": "9c1f0a4b...",
+      "updated_at": "2026-12-28T03:41:00Z"
+    }
+  ]
+}
+```
+
+字段约束：
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `schema` | ✓ | 目前 1；App 遇到更大值只读旧字段，不崩 |
+| `repo` | ✓ | `vbox-Ai/Broken-armor`；App 只信 manifest 里的值，不硬编码仓库名（换仓只改这里 + `links.dart`） |
+| `branch` | ✓ | `main`。首次推送前该分支不存在，见 §6.12 |
+| `build` | 建议 | 生成 manifest 那一次编译的构建号（整数），用于「语料版本 vs App 版本」对照，不参与更新判断 |
+| `generated_at` | ✓ | ISO8601 带时区，仅展示，不用于比对新旧的依据（比对看 `sha256`） |
+| `entries[].path` | ✓ | 相对仓库根的路径，含空格与中文（URL 编码后请求） |
+| `entries[].sha256` | ✓ | 正文文件的 sha256（小写 hex），增量比对唯一依据 |
+| `entries[].slug` | 建议 | 稳定 ID；缺失时用 `sha1(path)` 兜底 |
+| `entries[].tags` | 可选 | 与 md front-matter 合并，后者优先 |
+| `entries[].bytes` | 可选 | 用于容量展示与「大于 N KB」筛选 |
+
+### 5.2 条目前置约定
+
+md 可选 front-matter，App 只认这几个键，其余忽略：
+
+```markdown
+---
+title: Claude 3.5 Sonnet 系统提示词
+provider: Anthropic
+tags: [人格框架, system-prompt]
+category: 人格
+pinned: false
+---
+
+正文……
+```
+
+无 front-matter 时的推导规则：
+
+1. `title` ← 文件名去扩展名；
+2. `provider` ← 路径首段（跳过 `SystemPrompts` `Jailbreak` `prompts` `data` `misc` 等容器目录）；
+3. `tags` ← 父目录名；
+4. 正文超 512 KB 截断并标注「已截断，原文见 <path>」。
+
+### 5.3 SQLite 表结构（Drift）
+
+```sql
+CREATE TABLE repo (
+  id          INTEGER PRIMARY KEY,
+  owner_name  TEXT NOT NULL UNIQUE,   -- b1n4ry/prompt-vault
+  branch      TEXT NOT NULL DEFAULT 'main',
+  manifest_url TEXT NOT NULL,
+  etag        TEXT,
+  last_checked_at INTEGER,
+  last_sync_at    INTEGER,
+  primary_source  INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE entry (
+  id        INTEGER PRIMARY KEY,
+  repo_id   INTEGER NOT NULL REFERENCES repo(id) ON DELETE CASCADE,
+  slug      TEXT NOT NULL,
+  path      TEXT NOT NULL,
+  title     TEXT NOT NULL,
+  provider  TEXT NOT NULL,
+  tags      TEXT NOT NULL DEFAULT '',   -- 逗号分隔，写入时归一化
+  category  TEXT,
+  bytes     INTEGER NOT NULL DEFAULT 0,
+  sha256    TEXT NOT NULL,
+  updated_at INTEGER,
+  fetched_at INTEGER,
+  body      TEXT,
+  excerpt   TEXT,                        -- 搜索片段用，正文前 240 字
+  pinned    INTEGER NOT NULL DEFAULT 0,
+  favorite  INTEGER NOT NULL DEFAULT 0,
+  hidden    INTEGER NOT NULL DEFAULT 0,
+  deleted_at INTEGER,
+  UNIQUE(repo_id, slug)
+);
+
+CREATE INDEX idx_entry_provider ON entry(provider);
+CREATE INDEX idx_entry_fav ON entry(favorite, pinned, updated_at DESC);
+
+-- 全文索引：中文按字切（unicode61）足够好，且支持短词前缀
+CREATE VIRTUAL TABLE entry_fts USING fts5(
+  title, body, tags,
+  content='entry', content_rowid='id',
+  tokenize="unicode61 remove_diacritics 2"
+);
+
+-- 拼音首字母（P2）：单独列，写入时由 dart_pinyin 生成
+ALTER TABLE entry ADD COLUMN pinyin TEXT NOT NULL DEFAULT '';
+CREATE VIRTUAL TABLE entry_py USING fts5(pinyin, content='entry', content_rowid='id');
+
+CREATE TABLE snapshot (
+  id            INTEGER PRIMARY KEY,
+  repo_id       INTEGER NOT NULL,
+  created_at    INTEGER NOT NULL,
+  entry_count   INTEGER NOT NULL,
+  manifest_json TEXT NOT NULL
+);
+
+CREATE TABLE favorite_sync (
+  slug TEXT PRIMARY KEY,
+  favorite INTEGER NOT NULL,
+  pinned INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+```
+
+同步触发器（Drift 里手写 `CustomStatement`）：
+
+```sql
+CREATE TRIGGER entry_ai AFTER INSERT ON entry BEGIN
+  INSERT INTO entry_fts(rowid, title, body, tags)
+  VALUES (new.id, new.title, IFNULL(new.body,''), new.tags);
+END;
+CREATE TRIGGER entry_ad AFTER DELETE ON entry BEGIN
+  INSERT INTO entry_fts(entry_fts, rowid, title, body, tags)
+  VALUES ('delete', old.id, old.title, IFNULL(old.body,''), old.tags);
+END;
+CREATE TRIGGER entry_au AFTER UPDATE ON entry BEGIN
+  INSERT INTO entry_fts(entry_fts, rowid, title, body, tags)
+  VALUES ('delete', old.id, old.title, IFNULL(old.body,''), old.tags);
+  INSERT INTO entry_fts(rowid, title, body, tags)
+  VALUES (new.id, new.title, IFNULL(new.body,''), new.tags);
+END;
+```
+
+### 5.4 增量同步算法
+
+```text
+fun sync(repo):
+  # 1. 条件请求 manifest
+  req = GET repo.manifest_url
+  req.headers["If-None-Match"] = repo.etag
+  res = req.send()                       # 超时 8s，重试 2 次（1s/3s 退避）
+
+  if res.status == 304:
+      repo.last_checked_at = now()
+      return SyncResult.noChange
+
+  if res.status != 200:
+      # 2. 源降级
+      for alt in FALLBACKS[1:]:
+          res = GET alt(repo.manifest_url)
+          if res.ok: break
+      else:
+          return SyncResult.failed(res.error)
+
+  remote = parse(res.json)               # 校验 schema/字段，失败则降级目录扫描
+  repo.etag = res.headers["ETag"]
+
+  # 3. 差异集
+  local = db.selectEntryShaMap(repo.id)          # {slug: sha256}
+  rmap  = {e.slug: e for e in remote.entries}
+  toAdd    = [e for e in remote.entries if local.get(e.slug) == null]
+  toUpdate = [e for e in remote.entries if local.get(e.slug) not in (null, e.sha256)]
+  toDelete = [s for s in local.keys if rmap.get(s) == null]
+
+  # 4. 拉正文（并发 4，仅变化的）
+  bodies = parallelMap(
+      toAdd + toUpdate,
+      concurrency = 4,
+      fn = e => {
+          raw = GET rawUrl(repo, e.path)      # URL 编码；走当前可用源
+          if sha256(raw) != e.sha256:
+              raise IntegrityError(e.path)    # 不写库，记一条失败
+          return (e, raw)
+      },
+      onError = (e, err) => log.warn("skip ${e.path}: $err")   # 单条失败不阻塞
+  )
+
+  # 5. 事务写库
+  db.transaction {
+      upsertBodies(bodies)
+      markDeleted(toDelete)          # 软删除：deleted_at = now()
+      if toAdd.size + toUpdate.size + toDelete.size > 0:
+          saveSnapshot(repo, remote) # 保留最近 10 份
+      repo.last_sync_at = now()
+  }
+
+  # 6. 通知 UI（只重绘 diff 区域）
+  return SyncResult(changed: toAdd.size + toUpdate.size + toDelete.size)
+```
+
+关键点：
+
+- **manifest 是唯一真相**。App 不做目录遍历，避免 GitHub API 分页与限流（未认证 60 次/小时）。
+- **sha256 是唯一比对依据**，不看 `updated_at`（仓库可能 rebase、触摸时间不可靠）。
+- **单条失败不阻塞**：184 条里 1 条 404，其余照常入库，UI 只提示「183/184 已同步」。
+- **删除是软删**，进回收站，避免上游误删导致本地丢内容。
+
+### 5.5 多源 fallback 顺序
+
+| 序 | 源 | URL 模板 | 用途 |
+|---|---|---|---|
+| 1 | GitHub raw | `https://raw.githubusercontent.com/{repo}/{branch}/{path}` | 主源，最快 |
+| 2 | jsDelivr | `https://cdn.jsdelivr.net/gh/{repo}@{branch}/{path}` | 主源被墙/限流 |
+| 3 | GitHub API contents | `https://api.github.com/repos/{repo}/contents/{path}?ref={branch}` | 返回 base64，兜底 |
+| 4 | 用户自填镜像 | `{mirror_base}/{path}` | 企业内网 / 自建反代 |
+
+`{repo}` 在本项目里恒为 `vbox-Ai/Broken-armor`，展开后就是 `https://raw.githubusercontent.com/vbox-Ai/Broken-armor/main/<path>`；版本清单同理 `.../main/version.json`，构建号 `.../main/build_number`。四个源都指向同一 `branch`，切换源不改路径。
+
+失败判定：连接超时 8s、HTTP 5xx、sha256 不匹配。任一触发即换下一源，同一 path 全部源失败才算这条失败。
+
+### 5.6 快照与回滚
+
+```dart
+Future<void> rollback(int snapshotId) async {
+  final snap = await db.snapshotById(snapshotId);
+  final manifest = Manifest.fromJson(jsonDecode(snap.manifestJson));
+  // 重放：把库内状态对齐到该 manifest（缺的按原 path 重新拉，多的软删）
+  await syncService.reconcile(manifest, forceFetchMissing: true);
+  await db.setEtag(null); // 让下次同步拿到最新
+}
+```
+
+---
+
+### 5.7 新闻表结构（Drift）
+
+```dart
+class NewsItems extends Table {
+  TextColumn  get id           => text()();              // sha1(source + url_norm)
+  TextColumn  get source       => text()();              // telegram / github_release / github_commit / hn / reddit
+  TextColumn  get channel      => text()();              // @ai_prompt_news / b1n4ry/prompt-vault
+  TextColumn  get title        => text()();
+  TextColumn  get summary      => text().withDefault(const Constant(''))();
+  TextColumn  get url          => text()();              // 原始链接
+  TextColumn  get urlNorm      => text().unique()();     // 归一后链接，去重第一道
+  TextColumn  get thumb        => text().nullable()();   // 只存 URL，不落图
+  TextColumn  get tags         => text().withDefault(const Constant(''))();  // 逗号分隔
+  IntColumn   get publishedAt  => integer().withDefault(const Constant(0))(); // unix ms
+  IntColumn   get fetchedAt    => integer()();
+  IntColumn   get titleHash    => integer()();           // simhash 低 32 位，去重第二道
+  BoolColumn  get isRead       => boolean().withDefault(const Constant(false))();
+  BoolColumn  get isSaved      => boolean().withDefault(const Constant(false))();
+}
+
+class NewsSources extends Table {
+  TextColumn get key          => text()();               // telegram:ai_prompt_news
+  TextColumn get kind         => text()();               // telegram / atom / hn_algolia / reddit_rss
+  TextColumn get target       => text()();               // 频道名 / repo / 查询串
+  BoolColumn get enabled      => boolean().withDefault(const Constant(true))();
+  IntColumn  get weight       => integer().withDefault(const Constant(50))(); // 0–100，参与排序
+  IntColumn  get lastOkAt     => integer().withDefault(const Constant(0))();
+  IntColumn  get failStreak   => integer().withDefault(const Constant(0))();  // ≥3 → 退避到 6h
+  TextColumn get etag         => text().nullable()();
+}
+```
+
+去重与归一实现（`news_dedupe.dart`）：
+
+```dart
+String normalizeUrl(String u) {
+  final p = Uri.parse(u.trim());
+  final q = Map<String, String>.from(p.queryParameters)
+    ..removeWhere((k, _) => k.startsWith('utm_') || k == 'ref' || k == 'fbclid');
+  final path = p.path.endsWith('/') && p.path.length > 1
+      ? p.path.substring(0, p.path.length - 1) : p.path;
+  return Uri(
+    scheme: p.host.contains('t.me') ? 'https' : p.scheme,   // 协议归一
+    host: p.host,
+    path: path,
+    queryParameters: q.isEmpty ? null : q,
+  ).toString();
+}
+
+int simhash32(String text) {
+  final v = List<int>.filled(32, 0);
+  for (final tok in _tokens(text)) {          // 中英按 2-gram + 词切
+    final h = fnv1a(tok);
+    for (var i = 0; i < 32; i++) {
+      v[i] += (h >> i) & 1 == 1 ? 1 : -1;
+    }
+  }
+  var out = 0;
+  for (var i = 0; i < 32; i++) {
+    if (v[i] > 0) out |= 1 << i;
+  }
+  return out;
+}
+
+bool sameStory(int a, int b) => _popcount(a ^ b) <= 3;
+```
+
+---
+
+## 6. Flutter 工程
+
+### 6.1 依赖
+
+```yaml
+name: prompt_vault
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # 状态与路由
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.6.2
+
+  # 网络与存储
+  dio: ^5.7.0
+  drift: ^2.20.2
+  sqlite3_flutter_libs: ^0.5.26   # 自带带 FTS5 的 SQLite
+  sqlite3: ^2.4.6
+  path_provider: ^2.1.4
+  path: ^1.9.0
+  flutter_secure_storage: ^9.2.2
+  shared_preferences: ^2.3.3      # 主题偏好同步读，保证首帧不闪白（F-48）
+
+  # 解析与渲染
+  crypto: ^3.0.6                  # sha256
+  markdown_widget: ^2.3.2         # flutter_markdown 已停维护
+  flutter_highlight: ^0.7.0
+  html: ^0.15.4
+  flutter_html: ^3.0.0-beta.2     # 少数条目含 html 片段时兜底
+  webfeed: ^0.7.0                 # releases.atom / reddit .rss 解析（F-59 F-60 F-61）
+
+  # 交互与系统
+  flutter_animate: ^4.5.0         # 弹簧/交错动效
+  fl_chart: ^0.69.0               # 统计面板（P2）
+  local_auth: ^2.3.0
+  share_plus: ^10.1.2
+  url_launcher: ^6.3.1
+  flutter_slidable: ^3.1.1
+  scrollable_positioned_list: ^0.3.8
+  flutter_local_notifications: ^18.0.1  # 仓库 release 本地通知（F-68）
+
+  # 版本与更新
+  package_info_plus: ^8.1.1       # 当前 version / buildNumber（F-69）
+  in_app_update: ^4.2.3           # Android Play 内更新（F-73）
+  open_filex: ^4.6.0              # 非 Play 通道装 APK（F-73）
+
+  # 同步扩展
+  webdav_client: ^1.2.2           # P2
+
+dev_dependencies:
+  drift_dev: ^2.20.2
+  build_runner: ^2.4.13
+  json_serializable: ^6.8.0
+  freezed: ^2.5.7
+  flutter_lints: ^5.0.0
+  golden_toolkit: ^0.15.0         # 玻璃组件快照测试
+  mocktail: ^1.0.4                # 新闻抓取与更新检查的单测（§9.1）
+```
+
+> FTS5 一定要用 `sqlite3_flutter_libs`；用系统 SQLite 在部分 Android ROM 上没编译 FTS5，`CREATE VIRTUAL TABLE` 会直接抛错。启动时做一次能力探测，失败则降级为 `LIKE` 查询。
+
+> **删掉了 `vibration` 包**：底栏/卡片/开关的触感用 Flutter 自带的 `HapticFeedback.*`（`selectionClick` / `lightImpact` / `mediumImpact`）就够，v2 不需要振幅自定义。少一个原生依赖，iOS 上也不会被审核问「为什么申请 Taptic 引擎」。若后期确实要做「重震」区分，再引入 `haptic_feedback` 并按 F-57 三档映射。
+
+### 6.2 目录结构
+
+```
+lib/
+├── main.dart
+├── app.dart                        # MaterialApp.router + 主题 + 本地化
+├── core/
+│   ├── theme/
+│   │   ├── tokens.dart             # Palette 抽象 + darkTokens/lightTokens（§7.1）
+│   │   ├── theme_controller.dart   # ThemeMode 三态 + 持久化（§6.6）
+│   │   ├── typography.dart
+│   │   └── app_theme.dart
+│   ├── haptic/
+│   │   └── haptic_service.dart     # 强度三档 + 50ms 去抖（§6.7）
+│   ├── net/
+│   │   ├── http_client.dart        # Dio 单例、超时、UA、重试拦截器
+│   │   └── source_resolver.dart    # 多源 fallback（§5.5）
+│   ├── db/
+│   │   ├── database.dart           # Drift DB + 迁移
+│   │   ├── tables.dart             # 含 NewsItems / NewsSources（§5.7）
+│   │   └── daos/{entry_dao,repo_dao,snapshot_dao,news_dao}.dart
+│   ├── util/
+│   │   ├── hash.dart               # sha256 文件/字符串
+│   │   ├── frontmatter.dart        # 极简 YAML 前置解析
+│   │   ├── news_dedupe.dart        # normalizeUrl + simhash32（§5.7）
+│   │   ├── pinyin.dart             # 首字母（P2）
+│   │   └── formatters.dart
+│   ├── links.dart                      # 仓库 / Telegram 常量唯一真源（§6.11）
+│   └── isolate/
+│       └── manifest_parser.dart    # 大 manifest 在 isolate 里解析
+├── features/
+│   ├── shell/                      # 底栏 4 项 + 独立搜索圆键（§3.4）
+│   │   ├── root_shell.dart
+│   │   ├── liquid_dock.dart        # NAV_BOX 那块玻璃
+│   │   └── search_orb.dart         # SBOX 那块玻璃，物理独立
+│   ├── home/
+│   │   ├── home_page.dart
+│   │   ├── widgets/{stat_card,provider_chips,entry_tile,section_header}.dart
+│   │   └── home_controller.dart
+│   ├── news/
+│   │   ├── news_page.dart
+│   │   ├── news_detail_sheet.dart
+│   │   ├── news_controller.dart
+│   │   └── widgets/{source_chip,news_card,offline_banner}.dart
+│   ├── search/
+│   │   ├── search_overlay.dart     # 胶囊 → 全宽玻璃面板
+│   │   ├── search_controller.dart
+│   │   └── widgets/{suggestion_panel,result_card,highlight_text}.dart
+│   ├── detail/
+│   │   ├── detail_page.dart
+│   │   ├── widgets/{glass_appbar,body_markdown,bottom_actions,diff_sheet}.dart
+│   │   └── detail_controller.dart
+│   ├── sync/
+│   │   ├── sync_page.dart
+│   │   ├── sync_controller.dart
+│   │   └── widgets/{status_card,change_log,settings_group,repo_list}.dart
+│   ├── settings/
+│   │   ├── settings_page.dart      # 6 组（§3.5）
+│   │   ├── settings_controller.dart
+│   │   └── widgets/{sync_group,appearance_group,haptic_group,news_group,
+│   │                version_group,community_group,privacy_group,
+│   │                seg_control,setting_row}.dart
+│   └── favorites/favorites_page.dart
+├── data/
+│   ├── models/{entry,repo,manifest,sync_result,news_item,app_version}.dart   # freezed
+│   ├── repositories/{entry_repository,sync_repository,news_repository}.dart
+│   └── services/{sync_service,export_service,share_service,
+│                 news_service,update_service}.dart
+└── glass/                          # 设计系统组件（跨 feature 复用）
+    ├── glass_surface.dart          # 核心：取样+模糊+高光+描边
+    ├── glass_card.dart
+    ├── glass_chip.dart
+    ├── glass_toggle.dart
+    ├── glass_pill_bar.dart
+    ├── glass_seg.dart              # 分段控件：深色 ink 胶囊 / 浅色白胶囊（§7.9）
+    ├── bottom_fade.dart
+    └── spring.dart                 # 弹簧物理封装
+```
+
+### 6.3 状态管理
+
+```dart
+// 依赖注入骨架
+final dbProvider = Provider<AppDatabase>((ref) => throw UnimplementedError());
+final dioProvider = Provider<Dio>((ref) => buildDio());
+final syncServiceProvider = Provider((ref) => SyncService(
+      repo: ref.watch(repoDaoProvider),
+      db: ref.watch(dbProvider),
+      sources: ref.watch(sourceResolverProvider),
+    ));
+
+// 列表：分页 + 筛选，来自 drift stream，天然增量刷新
+final browseQueryProvider = StateProvider<BrowseQuery>((_) => const BrowseQuery());
+final entriesProvider = StreamProvider.autoDispose<List<Entry>>((ref) {
+  final q = ref.watch(browseQueryProvider);
+  return ref.watch(entryDaoProvider).watchEntries(q);
+});
+
+// 同步状态机
+enum SyncPhase { idle, checking, diffing, fetching, indexing, done, failed }
+class SyncState { final SyncPhase phase; final int done, total; final String? error; }
+final syncControllerProvider =
+    StateNotifierProvider<SyncController, SyncState>((ref) => SyncController(ref));
+```
+
+原则：**读走 drift stream，写走 controller**。同步完成后不需要手动 `ref.refresh`，SQLite 表变化直接推动 UI。
+
+### 6.4 大语料解析（isolate）
+
+184 条 / 1.3 MB 尚可主线程解析，但目标要能扛 5000 条，所以从一开始就隔离：
+
+```dart
+Future<Manifest> parseManifestInIsolate(String json) async {
+  return compute(_parseManifest, json);   // compute = Isolate.run 的便捷封装
+}
+
+Manifest _parseManifest(String json) {
+  final map = jsonDecode(json) as Map<String, dynamic>;
+  return Manifest.fromJson(map);          // 纯 Dart，无 platform channel、无 BuildContext
+}
+```
+
+禁止在 isolate 里做的事：访问 `rootBundle`、`BuildContext`、任何 plugin channel。正文落盘与写库回主 isolate。
+
+### 6.5 关键骨架
+
+**SyncService**
+
+```dart
+class SyncService {
+  final AppDatabase db;
+  final RepoDao repoDao;
+  final SourceResolver sources;
+
+  Future<SyncResult> kick({bool force = false}) async {
+    final repos = await repoDao.all();
+    var total = 0;
+    for (final repo in repos) {
+      if (!force && _recentlyChecked(repo)) continue;
+      total += (await _syncOne(repo)).changed;
+    }
+    return SyncResult(changed: total);
+  }
+
+  Future<SyncResult> _syncOne(Repo repo) async {
+    final res = await sources.fetchManifest(repo);       // 内部做 fallback
+    if (res.notModified) {
+      await repoDao.touchChecked(repo.id);
+      return const SyncResult.noChange();
+    }
+    final remote = await compute(_parseManifest, res.body);
+    final local = await db.entryDao.shaMap(repo.id);
+
+    final adds = <ManifestEntry>[], updates = <ManifestEntry>[];
+    for (final e in remote.entries) {
+      final old = local[e.slug];
+      if (old == null) adds.add(e);
+      else if (old != e.sha256) updates.add(e);
+    }
+    final deletes = local.keys
+        .where((s) => !remote.entries.any((e) => e.slug == s))
+        .toList();
+
+    final fetched = await _fetchBodies(repo, [...adds, ...updates]);
+    await db.transaction(() async {
+      await db.entryDao.upsertAll(repo.id, fetched);
+      await db.entryDao.softDelete(repo.id, deletes);
+      if (adds.isNotEmpty || updates.isNotEmpty || deletes.isNotEmpty) {
+        await db.snapshotDao.save(repo, remote, maxKeep: 10);
+      }
+      await repoDao.markSynced(repo.id, etag: res.etag);
+    });
+    return SyncResult(changed: adds.length + updates.length + deletes.length);
+  }
+
+  Future<List<FetchedEntry>> _fetchBodies(Repo repo, List<ManifestEntry> list) {
+    return pool(4, list, (e) async {
+      final bytes = await sources.fetchRaw(repo, e.path);
+      if (sha256Hex(bytes) != e.sha256) throw IntegrityError(e.path);
+      return FetchedEntry(e, utf8.decode(bytes, allowMalformed: true));
+    }, onError: (e, err) => log.warn('skip ${e.path}: $err'));
+  }
+}
+```
+
+**启动钩子**
+
+```dart
+class AppLifecycleObserver extends WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(syncControllerProvider.notifier).kickThrottled();
+    }
+  }
+}
+```
+
+---
+
+### 6.6 主题切换实现（F-46 – F-51）
+
+```dart
+// core/theme/theme_controller.dart
+enum AppThemeMode { system, light, dark }
+
+class ThemeController extends Notifier<AppThemeMode> {
+  static const _k = 'theme_mode';
+
+  @override
+  AppThemeMode build() {
+    // 同步读缓存：SharedPreferences 实例在 main() 里 await 过一次后是内存缓存，
+    // 这里读不产生 IO，所以首帧就有正确主题，不会闪白。
+    final v = prefs.getString(_k);
+    return switch (v) {
+      'light' => AppThemeMode.light,
+      'dark' => AppThemeMode.dark,
+      _ => AppThemeMode.system,
+    };
+  }
+
+  Future<void> set(AppThemeMode m) async {
+    state = m;
+    await prefs.setString(_k, m.name);
+  }
+}
+
+final themeModeProvider =
+    NotifierProvider<ThemeController, AppThemeMode>(ThemeController.new);
+```
+
+```dart
+// app.dart
+class PromptVaultApp extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(themeModeProvider);
+    return MaterialApp.router(
+      themeMode: switch (mode) {
+        AppThemeMode.system => ThemeMode.system,
+        AppThemeMode.light  => ThemeMode.light,
+        AppThemeMode.dark   => ThemeMode.dark,
+      },
+      theme: buildAppTheme(AppTokens.light),   // §7.1 lightTokens
+      darkTheme: buildAppTheme(AppTokens.dark),
+      routerConfig: ref.watch(routerProvider),
+      builder: (ctx, child) {
+        // 系统外观变化时不要重建整棵树，只让监听者失效
+        final brightness = MediaQuery.platformBrightnessOf(ctx);
+        return AppTokensScope(
+          tokens: brightness == Brightness.dark ? AppTokens.dark : AppTokens.light,
+          child: child!,
+        );
+      },
+    );
+  }
+}
+```
+
+要点：
+
+1. **不要**在 `initState` 里读主题再 `setState`——会先渲染一帧默认主题，就是那个白闪。要么同步读 prefs，要么把 `prefs` 提前在 `main()` 里 `await SharedPreferences.getInstance()`。
+2. 系统外观变化走 `MediaQuery.platformBrightnessOf`，只影响 `AppTokensScope`，列表滚动位置、导航栈、播放状态都不丢。
+3. 玻璃组件禁止直接读 `Theme.of(context)` 的颜色——玻璃要两套 tint/border/shadow，Material 主题表达不了。统一 `AppTokens.of(context)`。
+4. 切主题时给 `AnimatedTheme` 200ms 过渡，避免生硬闪切；玻璃的 `BackdropFilter` 不参与过渡（性能考虑），只过渡底色与文字色。
+
+### 6.7 HapticService（F-52 – F-58）
+
+```dart
+// core/haptic/haptic_service.dart
+enum HapticStrength { light, medium, heavy }
+
+class HapticService {
+  HapticService(this._prefs);
+  final SharedPreferences _prefs;
+  DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool get enabled => _prefs.getBool('haptic_enabled') ?? true;
+  HapticStrength get strength =>
+      HapticStrength.values[_prefs.getInt('haptic_strength') ?? 1];
+
+  /// 所有 UI 触感都走这里；50ms 内重复调用只兑现一次（F-58）
+  void fire([HapticStrength? override]) {
+    if (!enabled) return;
+    final now = DateTime.now();
+    if (now.difference(_last).inMilliseconds < 50) return;
+    _last = now;
+    switch (override ?? strength) {
+      case HapticStrength.light:
+        HapticFeedback.selectionClick();   // tab / toggle / 分段
+      case HapticStrength.medium:
+        HapticFeedback.lightImpact();      // 搜索圆键 / 卡片 / 复制
+      case HapticStrength.heavy:
+        HapticFeedback.mediumImpact();     // 长按菜单 / 强制更新弹窗出现
+    }
+  }
+}
+```
+
+| 触发点 | 传参 | 理由 |
+|---|---|---|
+| 底栏 tab 切换 | `light` | 高频、需克制，等同系统 TabBar |
+| 搜索圆键按下 | `medium` | 它是「动作」不是「选择」，要更明确 |
+| 条目卡点击 | `medium` | 进详情是重动作 |
+| 收藏星 / 复制 / 导出胶囊 | `medium` | 有结果的动作要给确认 |
+| toggle 翻动 / 分段换档 | `light` | 与 iOS 设置一致 |
+| 长按上下文菜单弹出 | `heavy` | 进入模式切换 |
+| 更新弹窗弹出 | `heavy` | 打断型，需要存在感 |
+| 列表滚动、下拉刷新 | **不震** | 持续动作震会烦 |
+
+Android 注意：`HapticFeedback.*` 走 `performHapticFeedback`，在部分 ROM 上需要系统「触感反馈」开启才生效，代码里不要用它做状态判断。模拟器无触感，必须在真机验。
+
+### 6.8 NewsService（F-59 – F-68）
+
+```dart
+// data/services/news_service.dart
+class NewsService {
+  NewsService(this._dao, this._dio, this._sources);
+
+  static const _ua =
+      'PromptVault/1.2 (personal reader; +https://github.com/b1n4ry/prompt-vault)';
+
+  /// 进页面：先吐缓存，再决定是否抓
+  Stream<List<NewsItem>> watchFeed() => _dao.watchRanked();
+
+  Future<NewsFetchReport> refresh({bool force = false}) async {
+    final sources = await _dao.enabledSources();
+    final out = NewsFetchReport();
+    for (final s in sources) {
+      if (!force && !_due(s)) continue;          // F-65 节流
+      try {
+        final raw = switch (s.kind) {
+          NewsKind.telegram   => await _pullTelegram(s),
+          NewsKind.atom       => await _pullAtom(s),
+          NewsKind.hnAlgolia  => await _pullHn(s),
+          NewsKind.redditRss  => await _pullReddit(s),
+        };
+        final items = raw
+            .map((r) => r.copyWith(urlNorm: normalizeUrl(r.url)))
+            .toList();
+        // 去重两道：urlNorm 唯一索引 + simhash 32 位汉明距离 ≤3
+        final added = await _dao.insertDeduped(items);
+        await _dao.markOk(s.key);
+        out.merge(s.key, added);
+      } catch (e) {
+        await _dao.markFail(s.key);              // failStreak ≥3 → 6h 退避
+        out.fail(s.key, e);
+      }
+    }
+    return out;
+  }
+
+  /// Telegram：只认公开频道
+  Future<List<RawNews>> _pullTelegram(NewsSource s) async {
+    // 主路径：t.me/s/ 的公开 web 预览
+    final res = await _dio.get<String>(
+      'https://t.me/s/${s.target}',
+      options: Options(responseType: ResponseType.plain,
+          headers: {'User-Agent': _ua}, receiveTimeout: const Duration(seconds: 12)),
+    );
+    final doc = parse(res.data!);
+    final nodes = doc.querySelectorAll('div.tgme_widget_message_wrap');
+    if (nodes.isEmpty) {
+      throw SourceUnavailable('${s.target} 无公开预览（可能已设为私有）');
+    }
+    return nodes.map((n) {
+      final text = n.querySelector('.tgme_widget_message_text')?.text.trim() ?? '';
+      final link = n.querySelector('.tgme_widget_message_date')?.attributes['href'];
+      final time = n.querySelector('time')?.attributes['datetime'];
+      return RawNews(
+        source: NewsKind.telegram, channel: s.target,
+        title: _firstLine(text), summary: _clip(text, 180),
+        url: link ?? 'https://t.me/${s.target}',
+        publishedAt: DateTime.tryParse(time ?? '')?.millisecondsSinceEpoch ?? 0,
+      );
+    }).where((e) => e.title.isNotEmpty).toList();
+  }
+}
+```
+
+源清单（`NewsSources` 默认种子）：
+
+| kind | target | weight | 说明 |
+|---|---|---|---|
+| `telegram` | `ai_prompt_news` | 70 | AI 动态，中文 |
+| `telegram` | `AI_Jailbreak` | 65 | 越狱模板发布 |
+| `telegram` | `LLM_News` | 60 | 模型发布 |
+| `telegram` | `PromptEngineering` | 55 | 提示词技巧 |
+| `atom` | `<你的仓库>/releases.atom` | 90 | 自己的语料仓库最重要 |
+| `hn_algolia` | `system prompt` / `jailbreak` / `LLM release` | 50 | 三个查询各算一个源 |
+| `reddit_rss` | `LocalLLaMA` | 45 | 社区讨论 |
+
+抓取节奏（F-65）：
+
+```
+进新闻页         → 若距上次成功 > 5min，抓一轮（不阻塞首屏，缓存先出）
+App 前台每 30min → 抓一轮
+App 冷启动       → 只抓失败退避已过期的源
+单源连续失败 3 次 → 该源退避到 6h，其他源照常
+```
+
+### 6.9 UpdateService（F-69 – F-77）
+
+`version.json`（放静态托管，如 GitHub Pages / jsDelivr / 自建 CDN）：
+
+```json
+{
+  "schema": 1,
+  "channel": "stable",
+  "latest": {
+    "version": "1.3.0",
+    "build": 31,
+    "min_supported": 24,
+    "force": false,
+    "silent": false,
+    "released_at": "2027-01-04T10:00:00Z",
+    "notes": [
+      "新闻页支持按源筛选与已读",
+      "同步新增「只拉索引」模式，蜂窝流量降 90%",
+      "修复浅色主题下底栏透字"
+    ],
+    "url_android": "https://example.com/promptvault-1.3.0.apk",
+    "url_ios": "https://apps.apple.com/app/id6740000000"
+  },
+  "beta": { "version": "1.4.0-beta.2", "build": 33, "min_supported": 24, "notes": [] }
+}
+```
+
+```dart
+// data/services/update_service.dart
+class UpdateService {
+  UpdateService(this._dio, this._prefs);
+  Future<UpdateInfo?> check({bool manual = false}) async {
+    final info = await PackageInfo.fromPlatform();          // F-69
+    final cur = int.parse(info.buildNumber);
+    final res = await _dio.get<Map<String, dynamic>>(kVersionUrl,
+        options: Options(responseType: ResponseType.json,
+            headers: {'Cache-Control': 'no-cache'}));
+    final ch = _prefs.getString('update_channel') ?? 'stable';
+    final latest = (res.data!['latest'] ?? res.data![ch]) as Map<String, dynamic>?;
+    if (latest == null) return null;
+
+    final build = latest['build'] as int;
+    if (build <= cur) return null;                          // 已最新
+
+    final minSupported = (latest['min_supported'] as int?) ?? 0;
+    return UpdateInfo(
+      version: latest['version'] as String,
+      build: build,
+      notes: (latest['notes'] as List?)?.cast<String>() ?? const [],
+      force: (latest['force'] as bool? ?? false) || cur < minSupported,   // F-72 F-76
+      silent: latest['silent'] as bool? ?? false,
+      urlAndroid: latest['url_android'] as String?,
+      urlIos: latest['url_ios'] as String?,
+      manual: manual,
+    );
+  }
+
+  Future<void> startUpdate(UpdateInfo u) async {
+    if (Platform.isAndroid) {
+      // Play 分发：优先走内更新，不做 APK 下载
+      if (await InAppUpdate.checkForUpdate()
+              .then((r) => r.updateAvailability == UpdateAvailability.updateAvailable)) {
+        await InAppUpdate.performImmediateUpdate();
+        return;
+      }
+      // 非 Play 通道：下载 APK → 交系统安装器（F-73）
+      final dir = await getExternalStorageDirectory();
+      final path = '${dir!.path}/promptvault-${u.version}.apk';
+      await _dio.download(u.urlAndroid!, path,
+          onReceiveProgress: (r, t) => updateProgress.value = r / t);
+      await OpenFilex.open(path);
+    } else {
+      // iOS 只能跳 App Store：不能侧载、不能热更（F-74）
+      await launchUrl(Uri.parse(u.urlIos!),
+          mode: LaunchMode.externalApplication);
+    }
+  }
+}
+```
+
+三态弹窗规则（F-72）：
+
+| 状态 | 触发条件 | UI | 可关闭 |
+|---|---|---|---|
+| 普通更新 | `build > cur` 且 `force=false` 且 `silent=false` | 玻璃卡：版本号 amber、notes 列表、「稍后」「立即更新」 | ✓（本次会话不再弹，下次冷启动再弹） |
+| 强制更新 | `force=true` 或 `cur < min_supported` | 同卡但只有一个「立即更新」+ 说明「此版本已停止支持」 | ✗（`barrierDismissible:false`、无返回键） |
+| 静默提示 | `silent=true` | 不弹窗，只在设置页第 5 组「检查更新」行显示 amber 红点 | ✓ |
+
+平台事实（写死在代码注释里，别指望它变）：
+
+- **iOS 不能在 App 内下载安装包**。App Store 分发的 App 无自更新权限，`itms-apps://` 跳转是唯一合法路径；TestFlight 同理只能在 TestFlight 内升级。
+- **Android 可以下载 APK 但必须过系统安装器**，Android 8+ 需要 `REQUEST_INSTALL_PACKAGES` 权限，用户要手动允许「安装未知应用」。上架 Play 的包请走 `in_app_update`，别自己下 APK（会违反 Play 政策）。
+
+---
+
+## 7. 液态玻璃设计系统
+### 7.1 双主题设计令牌（与 `ui/mock3.py` 逐值一致）
+
+下表是**唯一真源**：`mock3.py` 的 `DARK` / `LIGHT` 字典与这里的 `darkTokens` / `lightTokens` 必须一一对应，改一处就要改另一处。hex 由 `mock3.py` 里的 RGB 换算（`#` + 三位 hex）。
+
+| 令牌 | DARK | LIGHT | 用途 |
+|---|---|---|---|
+| `bg` | `#08090C` (8,9,12) | `#F2F4F8` (242,244,248) | 页面底色 / 冻结遮罩色 |
+| `bgSoft` | `#0F1116` | `#FCFDFF` | 卡片下层、输入框底 |
+| `ink` | `#F3F4F8` (243,244,248) | `#111318` (17,19,24) | 主文字 |
+| `inkSoft` | `#C8CCD6` | `#30343C` | 正文/次要文字 |
+| `dim` | `#8D919B` (141,145,155) | `#6C717C` (108,113,124) | 说明文字、图标默认 |
+| `dim2` | `#636773` (99,103,113) | `#969BA6` (150,155,166) | 最弱文字（时间戳、路径） |
+| `line` | `#32363F` (50,54,63) | `#D6DAE3` (214,218,227) | 分隔线 |
+| `mint` | `#3DDC84` (61,220,132) | `#10A860` (16,168,96) | 主强调 / 激活 / 在线点 |
+| `mintDeep` | `#1A7E50` | `#0A7842` | 强调色按压态 |
+| `mintHi` | `#98FFC0` | `#067844` | 强调色高光描边 |
+| `violet` | `#8070FF` (128,112,255) | `#604EE2` (96,78,226) | 次级强调（收藏/标签） |
+| `amber` | `#FFB254` (255,178,84) | `#CE8014` (206,128,20) | 有新版本 / 警告 |
+| `azure` | `#589EFF` (88,158,255) | `#2476E2` (36,118,226) | 导出 / 链接 |
+| `rose` | `#FF6E86` | `#D63E58` | 危险 / 删除 |
+| `teal` | `#40CEC8` (64,206,200) | `#149C98` (20,156,152) | 来源标签 |
+| `tint`（玻璃白雾） | `13/255` ≈ 0.051 | `150/255` ≈ 0.588 | 卡片玻璃填充 |
+| `tintDock` | `26/255` ≈ 0.102 | `190/255` ≈ 0.745 | 底栏/搜索圆键玻璃填充 |
+| `border`（发丝描边） | `48/255` ≈ 0.188 | `225/255` ≈ 0.882 | 玻璃外描边 alpha |
+| `shadow` | `115/255` ≈ 0.451 | `34/255` ≈ 0.133 | 投影不透明度 |
+| 柔光斑 | mint 54 / violet 48 / amber 26 / azure 30 | mint 88 / violet 76 / amber 58 / azure 62 | 背景光斑 alpha |
+| `spec`（顶部高光） | `46/255` ≈ 0.180 | `150/255` ≈ 0.588 | 卡片玻璃顶部渐隐高光 |
+| `specDock` | `54/255` | `54/255` | 底栏玻璃高光（两主题同值） |
+| `specOrb` | `64/255` | `64/255` | 搜索圆键高光（两主题同值） |
+
+> 浅色下玻璃 tint 高达 0.75 —— 这不是笔误。浅色背景本来就亮，白雾给低了玻璃就「消失」；给到 0.74 之后卡片靠 `border` + `shadow` 定形，观感才是 iOS 26 的磨砂白，不是灰色半透明。
+
+```dart
+class AppTokens {
+  const AppTokens({
+    required this.bg, required this.bgSoft, required this.ink, required this.inkSoft,
+    required this.dim, required this.dim2, required this.line,
+    required this.mint, required this.mintDeep, required this.mintHi,
+    required this.violet, required this.amber, required this.azure,
+    required this.rose, required this.teal,
+    required this.tint, required this.tintDock, required this.border, required this.shadow,
+    required this.spec, required this.specDock, required this.specOrb,
+    required this.glowMint, required this.glowViolet, required this.glowAmber, required this.glowAzure,
+    required this.brightness,
+  });
+
+  final Color bg, bgSoft, ink, inkSoft, dim, dim2, line,
+      mint, mintDeep, mintHi, violet, amber, azure, rose, teal;
+  final double tint, tintDock, border, shadow, spec, specDock, specOrb;
+  final double glowMint, glowViolet, glowAmber, glowAzure;
+  final Brightness brightness;
+
+  bool get isDark => brightness == Brightness.dark;
+
+  static const dark = AppTokens(
+    bg: Color(0xFF08090C), bgSoft: Color(0xFF0F1116),
+    ink: Color(0xFFF3F4F8), inkSoft: Color(0xFFC8CCD6),
+    dim: Color(0xFF8D919B), dim2: Color(0xFF636773), line: Color(0xFF32363F),
+    mint: Color(0xFF3DDC84), mintDeep: Color(0xFF1A7E50), mintHi: Color(0xFF98FFC0),
+    violet: Color(0xFF8070FF), amber: Color(0xFFFFB254), azure: Color(0xFF589EFF),
+    rose: Color(0xFFFF6E86), teal: Color(0xFF40CEC8),
+    tint: 13 / 255, tintDock: 26 / 255, border: 48 / 255, shadow: 115 / 255,
+    spec: 46 / 255, specDock: 54 / 255, specOrb: 64 / 255,
+    glowMint: 54 / 255, glowViolet: 48 / 255, glowAmber: 26 / 255, glowAzure: 30 / 255,
+    brightness: Brightness.dark,
+  );
+
+  static const light = AppTokens(
+    bg: Color(0xFFF2F4F8), bgSoft: Color(0xFFFCFDFF),
+    ink: Color(0xFF111318), inkSoft: Color(0xFF30343C),
+    dim: Color(0xFF6C717C), dim2: Color(0xFF969BA6), line: Color(0xFFD6DAE3),
+    mint: Color(0xFF10A860), mintDeep: Color(0xFF0A7842), mintHi: Color(0xFF067844),
+    violet: Color(0xFF604EE2), amber: Color(0xFFCE8014), azure: Color(0xFF2476E2),
+    rose: Color(0xFFD63E58), teal: Color(0xFF149C98),
+    tint: 150 / 255, tintDock: 190 / 255, border: 225 / 255, shadow: 34 / 255,
+    spec: 150 / 255, specDock: 54 / 255, specOrb: 64 / 255,
+    glowMint: 88 / 255, glowViolet: 76 / 255, glowAmber: 58 / 255, glowAzure: 62 / 255,
+    brightness: Brightness.light,
+  );
+
+  static AppTokens of(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<AppTokensScope>()!.tokens;
+}
+
+abstract class R {              // 圆角：两主题共用
+  static const card = 26.0, pill = 34.0, dock = 48.0, tile = 16.0, orb = 56.0;
+}
+
+abstract class Blur {           // 模糊：两主题共用
+  static const card = 16.0, dock = 24.0, orb = 24.0;
+}
+```
+
+### 7.2 三层结构
+
+| 层 | 内容 | 实现 |
+|---|---|---|
+| Backdrop | 深色底 + 2–3 个彩色柔光斑（mint / violet / amber），σ≈150 模糊 | 一个静态 `CustomPaint` 或预渲染 PNG，**不参与每帧重绘** |
+| Glass | 取样背后区域 → 模糊 → 叠白雾 → 顶部高光 → 圆角裁切 | `BackdropFilter` + `ClipRRect` + 渐变 overlay |
+| Specular | 1px 发丝描边 + 顶部 0.5 高度渐隐高光 + 右下暗边 | `CustomPainter`，随滚动/倾斜微移 |
+
+**顺序很重要**：`BackdropFilter` 必须在被取样内容之后绘制；Flutter 里用 `Stack` 把 backdrop 放底层，玻璃组件放上层，`BackdropFilter` 才能取到它。
+
+### 7.3 核心组件
+
+```dart
+class GlassSurface extends StatelessWidget {
+  const GlassSurface({
+    super.key,
+    required this.child,
+    this.radius = R.card,
+    this.sigma = Blur.card,
+    this.tint,                  // null → tokens.tint
+    this.borderAlpha,           // null → tokens.border
+    this.specAlpha,             // null → tokens.spec
+    this.specular = true,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final Widget child;
+  final double radius, sigma;
+  final double? tint, borderAlpha, specAlpha;
+  final bool specular;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    final r = BorderRadius.circular(radius);
+    final tintA = tint ?? t.tint;
+    final borderA = borderAlpha ?? t.border;
+    final specA = specAlpha ?? t.spec;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: r,
+        boxShadow: [
+          // mock3.py soft_shadow：spread≈20 / dy≈10 / 高斯 σ≈17
+          BoxShadow(
+            color: Colors.black.withValues(alpha: t.shadow),
+            blurRadius: 26,
+            spreadRadius: 2,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: r,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.mirror),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: r,
+              // 两主题都是白雾，只是 alpha 差 11 倍（0.051 vs 0.588）
+              color: Colors.white.withValues(alpha: tintA),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: borderA),
+                width: 1,
+              ),
+              gradient: specular
+                  ? LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      // mock3.py 高光是 v² 衰减，到 62% 高度归零；线性近似取 0.35 停靠
+                      stops: const [0.0, 0.35, 0.62],
+                      colors: [
+                        Colors.white.withValues(alpha: specA),
+                        Colors.white.withValues(alpha: specA * 0.55),
+                        Colors.white.withValues(alpha: 0),
+                      ],
+                    )
+                  : null,
+            ),
+            padding: padding,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+```
+
+三个改动点，都是为了让浅色主题不出错：
+
+| 原写法 | 问题 | 现写法 |
+|---|---|---|
+| `Colors.white.withValues(alpha: tint)`，`tint` 是编译期常量 | 浅色需要 0.588，深色 0.051，硬编码一套必然错一边 | `tint ?? tokens.tint` |
+| `BoxShadow(color: Color(0x66000000))` | `0x66`=0.4，浅色下阴影过重，卡片像贴了黑边 | `black.withValues(alpha: tokens.shadow)`（0.451 / 0.133） |
+| 高光 `alpha: 0.10` 固定 | 浅色下 0.10 白在浅底上完全看不见，玻璃失去「液体」感 | `tokens.spec`（0.180 / 0.588） |
+
+> **浅色下的玻璃不是「白雾变淡」，是「白雾变浓」**。深色底上玻璃靠「比背景亮一点点」定形；浅色底上背景本来就接近白，玻璃必须给到 0.55–0.75 的白覆盖，再靠 1px 白描边（α0.88）+ 阴影（α0.13）把边界找回来。这就是 §7.1 里 `tint` 两主题差 11 倍的原因。
+
+**折射描边（可选增强）**：真液态玻璃边缘会把背后的颜色「拉」到玻璃里。低成本做法是在玻璃内侧再叠一层反向缩放并模糊的 `ImageFiltered` 副本，`Transform.scale(scale: 1.06)` + 极低透明度：
+
+```dart
+Stack(fit: StackFit.passthrough, children: [
+  child,
+  IgnorePointer(
+    child: Opacity(
+      opacity: 0.24,
+      child: ClipRRect(
+        borderRadius: r,
+        child: Transform.scale(scale: 1.04, child: /* 同区域背景快照 */),
+      ),
+    ),
+  ),
+])
+```
+
+背景快照用 `RepaintBoundary.toImage()` 只在「进入该页面时」抓一次，不要每帧抓（见 §7.6）。
+
+### 7.4 ShellBar：底栏 4 项 + 独立 SearchOrb（硬需求 #2 / #6）
+
+坐标基线直接抄 `ui/mock3.py`（900×1950 画布，MARGIN=40）：
+
+| 块 | x0, y0, x1, y1 | 尺寸 | 圆角 | tint | spec |
+|---|---|---|---|---|---|
+| `NAV_BOX` 导航条 | 40, 1806, 724, 1902 | 684×96 | 48 | `tintDock` (+34/255 浅色) | 54/255 |
+| `SBOX` 搜索键 | 748, 1798, 860, 1910 | 112×112 | 56 | `tintDock` + 18/255 (+34/255 浅色) | 64/255 |
+
+横向间隙 **24px**，两个块纵向中心都落在 y=1854 —— 即**中心对齐、各自成体**。这不是「一个大胶囊塞 5 个图标」，是两块玻璃并排。
+
+```dart
+/// shell/shell_bar.dart —— 底栏骨架：左导航条 + 24px 缝 + 右搜索圆键
+class ShellBar extends StatelessWidget {
+  const ShellBar({
+    super.key,
+    required this.index,
+    required this.onTab,
+    required this.onSearch,
+  });
+
+  final int index;
+  final ValueChanged<int> onTab;
+  final VoidCallback onSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    // 浅色下底栏玻璃再 +34/255：浅底上玻璃要更实才定得住形（§7.9）
+    final extra = t.isDark ? 0.0 : 34 / 255;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          // ① 导航条：吃掉除圆键外的全部宽度
+          Expanded(
+            child: GlassSurface(
+              radius: R.dock,                 // 48
+              sigma: Blur.dock,               // 24
+              tint: t.tintDock + extra,
+              specAlpha: t.specDock,
+              child: SizedBox(
+                height: 96,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < kTabs.length; i++)
+                      Expanded(
+                        child: _DockItem(
+                          tab: kTabs[i],
+                          active: i == index,
+                          onTap: () => onTab(i),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ② 硬编码 24 的缝。不要用 Spacer：Spacer 受 Expanded 挤压比例影响，
+          //    两块会被拉成「看似连着」，物理分离就废了。
+          const SizedBox(width: 24),
+
+          // ③ 搜索圆键：自己的玻璃、自己的阴影、自己的圆角、自己的触感
+          SearchOrb(diameter: 112, onTap: onSearch),
+        ],
+      ),
+    );
+  }
+}
+
+class DockTab {
+  const DockTab(this.icon, this.activeIcon, this.label);
+  final IconData icon, activeIcon;
+  final String label;
+}
+
+/// 顺序即 tab index，与 RootShell 的 IndexedStack 严格对应
+const kTabs = <DockTab>[
+  DockTab(Icons.home_outlined,      Icons.home_rounded,      '首页'),   // 0
+  DockTab(Icons.article_outlined,   Icons.article_rounded,   '新闻'),   // 1
+  DockTab(Icons.star_border_rounded, Icons.star_rounded,     '收藏'),   // 2
+  DockTab(Icons.settings_outlined,  Icons.settings_rounded,  '设置'),   // 3
+];
+```
+
+```dart
+/// shell/search_orb.dart —— 与底栏零共享父级圆角、零共享 BackdropFilter
+class SearchOrb extends StatelessWidget {
+  const SearchOrb({super.key, this.diameter = 112, required this.onTap});
+
+  final double diameter;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    final extra = t.isDark ? 0.0 : 34 / 255;
+
+    return Semantics(
+      button: true,
+      label: '搜索提示词',
+      child: GestureDetector(
+        onTap: () {
+          HapticService.I.fire(HapticStrength.light);   // F-53：一次点击一次触感
+          onTap();
+        },
+        child: GlassSurface(
+          radius: diameter / 2,           // 56 → 正圆
+          sigma: Blur.orb,                // 24
+          tint: t.tintDock + 18 / 255 + extra,   // 比底栏再亮一档，视觉上「浮起来」
+          specAlpha: t.specOrb,           // 64/255
+          child: SizedBox(
+            width: diameter,
+            height: diameter,
+            child: Center(
+              child: Icon(Icons.search_rounded, size: 42, color: t.ink),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+```
+
+```dart
+/// shell/liquid_dock.dart —— 单个 tab：激活态自己长成一颗胶囊
+class _DockItem extends StatelessWidget {
+  const _DockItem({required this.tab, required this.active, required this.onTap});
+
+  final DockTab tab;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    // 深色激活：墨色胶囊 α238 + 深色文字（反色）
+    // 浅色激活：纯白胶囊 + ink α30 描边 + 细投影（不能反色，反色就成黑板）
+    final capColor = active
+        ? (t.isDark ? t.ink.withValues(alpha: 238 / 255) : Colors.white)
+        : Colors.transparent;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticService.I.fire(HapticStrength.light);   // F-52
+        onTap();
+      },
+      child: Center(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            color: capColor,
+            border: active && !t.isDark
+                ? Border.all(color: t.ink.withValues(alpha: 30 / 255), width: 1)
+                : null,
+            boxShadow: active && !t.isDark
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.10),
+                      blurRadius: 7,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                active ? tab.activeIcon : tab.icon,
+                size: 24,
+                color: active ? (t.isDark ? t.bg : t.ink) : t.dim,
+              ),
+              if (active) ...[
+                const SizedBox(width: 7),
+                Text(
+                  tab.label,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: t.isDark ? t.bg : t.ink,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+```
+
+**为什么必须拆成两块**（不是审美问题，是实现约束）：
+
+| | 单胶囊 5 项（v1.0 写法） | 4 项 + 独立圆键（本版） |
+|---|---|---|
+| 搜索的空间感 | 和「设置」同级，误点率高 | 独立体量，一眼看出是「动作」不是「目的地」 |
+| 玻璃半径 | 一条 684px 的胶囊，`BackdropFilter` 覆盖整条 | 两块各自裁切，圆键只模糊 112×112 → GPU 省约 6 倍采样面积 |
+| 动画 | 胶囊位移受 `Expanded` 约束，无法做过冲 | 圆键可独立 `scale 1→0.94` 按压缩放，不牵动导航条 |
+| 无障碍 | 5 个语义节点同父级，TalkBack 焦点顺序含搜索 | 圆键独立 `Semantics(button:true)`，焦点顺序固定为 4 tab + 1 动作 |
+| 滚动隐藏 | 整条一起走 | 只隐藏导航条，搜索键常驻（搜索是全局入口，不该被滚走） |
+
+**滚动收缩**（只作用于导航条，圆键不动）：
+
+```dart
+// 向下滚 → 导航条 translateY 96→+128、opacity 1→0；向上滚立刻回弹
+// 圆键全程不动：搜索是全局入口，滚走会让用户以为「找不到搜索」
+final hide = (_scrollOffset / 240).clamp(0.0, 1.0);   // 240px 行程满隐藏
+Transform.translate(
+  offset: Offset(0, 128 * Curves.easeInOut.transform(hide)),
+  child: Opacity(opacity: 1 - hide, child: navBar),
+);
+```
+
+用 `AnimatedBuilder` + 阻尼映射，不要 `setState` 逐像素重建。`hide` 到 1 时导航条可继续吃点击（`IgnorePointer(ignoring: hide > 0.6)`），不要留透明可点区。
+
+### 7.5 搜索框展开（胶囊 → 全宽面板）
+
+```
+宽度:  screenW-80  →  screenW-40        (Hero-like, 用 AnimatedBuilder 手动插值)
+高度:  68          →  76
+圆角:  34          →  38
+位置:  列表内      →  顶部钉住，tab 淡出
+键盘:  收起        →  弹起
+```
+
+用 `AnimationController` + `SizeTransition`/`AnimatedPositioned` 组合，或用 `Hero` 给搜索框加 `tag`（`Hero` 在 `BackdropFilter` 下会掉帧，**慎用**；这里推荐手动插值）。
+
+### 7.6 弹簧物理与动效参数表
+
+| 交互 | 时长 | 曲线 | 说明 |
+|---|---|---|---|
+| tab 切换 | 220ms | `easeOutCubic` | 图标颜色 + 胶囊位移同步 |
+| 胶囊激活位移 | 320ms | `SpringSimulation`（stiffness 320, damping 24） | 有轻微过冲，手感像液体 |
+| 搜索展开 | 300ms | `easeOutQuint` | 宽度、圆角、阴影同时插值 |
+| 详情页 push | 380ms | iOS 默认 `CupertinoPageRoute` | 保留右滑返回 |
+| 卡片按压 | 140ms | `easeOut` | scale 1.0 → 0.975，松手回弹 |
+| dock 隐藏 | 260ms | `easeInOut` | 与滚动方向挂钩 |
+| 列表淡入（首屏） | 每项 +40ms 延迟 | `easeOut` + `Opacity 0→1`、`dy 12→0` | 只对首屏 10 项，后面的不做 |
+| 同步状态数字滚动 | 500ms | `easeOutCubic` | 用 `TweenAnimationBuilder<int>` |
+| 关键词高亮 | 180ms | `easeOut` | 底色 alpha 0→0.18 |
+
+```dart
+class Spring {
+  static AnimationController controller(TickerProvider vsync) =>
+      AnimationController(vsync: vsync, duration: const Duration(milliseconds: 320));
+
+  static void run(AnimationController c, {double from = 0, double to = 1}) {
+    c.value = from;
+    c.animateWith(SpringSimulation(
+      const SpringDescription(mass: 1, stiffness: 320, damping: 24),
+      from, to, 0,
+    ));
+  }
+}
+```
+
+### 7.7 性能预算与降级
+
+| 风险 | 对策 |
+|---|---|
+| 每个卡片一个 `BackdropFilter` → GPU 爆 | 卡片默认 `sigma=16`，同屏不超过 **6 个**玻璃层；长列表滚出屏幕的用 `RepaintBoundary` 包裹并 `cacheExtent` 收紧 |
+| 滚动掉帧 | 滚动中把卡片 sigma 降到 8（`ScrollNotification` 切档），停止 150ms 后回到 16 |
+| 低端 Android | 设备内存 < 4GB 或 `isLowEnd` 探测为真 → 玻璃降级为「半透明纯色 + 描边」，代码里一个 `GlassQuality` enum 控制 |
+| Impeller 首帧编译卡顿 | 首屏完成后 `precacheImage` + 提前 `warmUp` dock 的 filter；iOS 用 Impeller 默认，Android 若老设备可关 |
+| 背景柔光每帧重绘 | 背景是静态的，用 `RepaintBoundary` + `shouldRepaint => false` |
+| 大正文渲染 | 超过 64 KB 的条目按段落懒加载（`ListView.builder` 按块），不做一次性整篇 layout |
+
+### 7.8 可访问性
+
+- 系统「降低透明度」开启 → 玻璃 tint 提到 0.35，blur 降到 0，保证文字对比度 ≥ 7:1；
+- 动态字体：正文跟随 `MediaQuery.textScaler`，标题最多放大 1.4×；
+- 「增强对比度」开启 → 描边 alpha 0.19 → 0.45；
+- dock 图标加 `semanticLabel`，激活态播报「已选中」；
+- 所有玻璃按钮命中区域 ≥ 44×44。
+
+---
+
+### 7.9 浅色主题专项（硬需求 #1 的落地细节）
+
+浅色不是「把深色反相」。以下五条是 `06-home-light.png` / `07-settings-light.png` 两屏验收时踩出来的，照抄即可。
+
+**① 玻璃不透明度要往上加，不是往下减**
+
+```dart
+// 浅色下所有玻璃 tint 再 +34/255 ≈ +0.133
+final extra = t.isDark ? 0.0 : 34 / 255;
+GlassSurface(tint: t.tintDock + extra, ...)             // 底栏 0.745 → 0.878
+GlassSurface(tint: t.tintDock + 18 / 255 + extra, ...)  // 圆键 → 0.949
+```
+
+原因：浅底 rgb(242,244,248) 本身接近白，白雾 α0.05 等于没有；必须给到 α0.6–0.75 才有「磨砂白」实体感，否则卡片和背景糊成一片，边界只剩 1px 描边撑着，看着像灰块。
+
+**② 分段控件（`glass_seg.dart`）两主题两套激活态**
+
+```dart
+class GlassSeg<T> extends StatelessWidget {
+  const GlassSeg({
+    super.key,
+    required this.items,          // (label, value)
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<(String, T)> items;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        // 轨道：深色用白雾 α0.06，浅色用 ink α0.06（浅底上白轨道看不见）
+        color: t.isDark
+            ? Colors.white.withValues(alpha: 0.06)
+            : t.ink.withValues(alpha: 0.06),
+      ),
+      child: Row(
+        children: [
+          for (final (label, v) in items)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (v == value) return;
+                  HapticService.I.fire(HapticStrength.light);   // F-55
+                  onChanged(v);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    // 深色激活：墨色胶囊（反色）；浅色激活：纯白胶囊 + 描边 + 细投影
+                    color: v == value
+                        ? (t.isDark ? t.ink.withValues(alpha: 238 / 255) : Colors.white)
+                        : Colors.transparent,
+                    border: v == value && !t.isDark
+                        ? Border.all(color: t.ink.withValues(alpha: 30 / 255), width: 1)
+                        : null,
+                    boxShadow: v == value && !t.isDark
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.10),
+                              blurRadius: 7,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Center(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: v == value ? FontWeight.w700 : FontWeight.w500,
+                        color: v == value
+                            ? (t.isDark ? t.bg : t.ink)
+                            : t.dim,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+```
+
+关键差异表：
+
+| | 深色 | 浅色 |
+|---|---|---|
+| 轨道 | 白 α0.06 | ink α0.06（白轨道在浅底上看不见） |
+| 激活胶囊 | `ink` α0.93（墨色，反色） | 纯 `#FFFFFF`（不能反色，反了就是黑板） |
+| 激活文字 | `bg` 深色 | `ink` 深色（同色系，靠字重加粗） |
+| 激活描边 | 无 | `ink` α0.118 / 1px |
+| 激活投影 | 无 | `black` α0.10 / blur 7 / dy 3 |
+
+**③ 底部双段 fade —— 避免内容透过底栏「透字」**
+
+设置页最后一张卡（隐私组）会被底栏压住。单段 fade 不够：玻璃半透明，滚到底时下面的行会从玻璃里透出来，出现「字压字」。`mock3.py` 用两段叠加：
+
+```dart
+// glass/bottom_fade.dart
+class BottomFade extends StatelessWidget {
+  const BottomFade({
+    super.key,
+    required this.startY,
+    required this.endY,
+    this.power = 1.0,
+  });
+
+  final double startY, endY, power;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: CustomPaint(
+          painter: _FadePainter(
+            color: t.bg,
+            start: startY,
+            end: endY,
+            power: power,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FadePainter extends CustomPainter {
+  _FadePainter({required this.color, required this.start,
+                required this.end, required this.power});
+  final Color color;
+  final double start, end, power;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // 分段 alpha 曲线：y<start 全透明，start→end 按 t^power 升到 1，end 之后恒为 1
+    final steps = (end - start).ceil().clamp(1, 400);
+    final paint = Paint();
+    for (var i = 0; i <= steps; i++) {
+      final t = i / steps;
+      final y0 = start + (end - start) * t;
+      final y1 = start + (end - start) * (i + 1) / steps;
+      final a = math.pow(t, power).toDouble();
+      paint.color = color.withValues(alpha: a);
+      canvas.drawRect(Rect.fromLTRB(0, y0, size.width, y1), paint);
+    }
+    // end 以下完全不透明
+    paint.color = color;
+    canvas.drawRect(Rect.fromLTRB(0, end, size.width, size.height), paint);
+  }
+
+  @override
+  bool shouldRepaint(_FadePainter old) =>
+      old.start != start || old.end != end || old.color != color || old.power != power;
+}
+```
+
+实际调用是**两段**（数值来自 `screen_settings()`，900×1950 画布）：
+
+| 段 | 起止 y | power | 作用 |
+|---|---|---|---|
+| 第一段 | 1716 → 1800 | 0.9 | 让最后一张卡「淡出」，不硬切 |
+| 第二段 | 1790 → 1950 | 1.5 | 完全遮到 `bg`，保证底栏后面的字 100% 透不出 |
+
+浅色尤其需要第二段：深色下 bg 是 `#08090C`，透出来的字被压进黑里不明显；浅色 bg `#F2F4F8` 亮，透出来的深字非常显眼。
+
+**④ 状态栏与导航栏**
+
+```dart
+// RootShell.build：主题变化时同步系统栏
+final t = AppTokens.of(context);
+final overlay = (t.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+    .copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,   // Android 三键导航透明，让玻璃透上去
+      statusBarIconBrightness: t.isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarIconBrightness:
+          t.isDark ? Brightness.light : Brightness.dark,
+    );
+
+return AnnotatedRegion<SystemUiOverlayStyle>(value: overlay, child: child);
+```
+
+**⑤ 对比度下限**（浅色最容易翻车的地方）
+
+| 组合 | 比值 | 判定 |
+|---|---|---|
+| `ink` #111318 on `bg` #F2F4F8 | 17.8 : 1 | ✓ AAA |
+| `inkSoft` #30343C on 白卡 #FFFFFF | 12.9 : 1 | ✓ AAA |
+| `dim` #6C717C on 白卡 | 5.6 : 1 | ✓ AA（正文可用，不要用在 12px 以下） |
+| `dim2` #969BA6 on 白卡 | 3.1 : 1 | ⚠ 仅限 ≥14px 的辅助信息（时间戳、路径）；12px 的 `nano` 字号不要配 `dim2` |
+| `mint` #10A860 on 白卡 | 3.4 : 1 | ⚠ 不可当正文；只做图标底/高亮底/强调点 |
+| `mint` #10A860 on `bg` | 3.2 : 1 | 同上 |
+
+> 深色的 mint `#3DDC84` 在 `#08090C` 上比值 11.9:1，可以直接当高亮文字；浅色必须换 `#10A860`，否则白底上根本看不清 —— 这就是 §7.1 里两个 mint 差这么远的原因。
+
+---
+
+## 8. 里程碑
+
+1 人全职估算，按「有正职、只能挤时间」再乘 1.3。
+
+| 阶段 | 内容 | 产出 | 估算 |
+|---|---|---|---|
+| M0 骨架 | `flutter create`、go_router、`AppTokens` 双套令牌、`GlassSurface`、`ShellBar + SearchOrb`、`BottomFade` | 能跑的壳 + 4 项底栏 + 独立搜索圆键，深浅切换可用 | 3 天 |
+| M1 数据 | `build_manifest.py`、drift 表（含 `NewsItems/NewsSources`）、`SyncService`、多源 fallback、FTS5 建表 | 能同步 184 条并列出、能全文搜索 | 4 天 |
+| M2 阅读 | Home / Detail / Markdown 渲染 / 收藏 / 空态 / 错误态 | 完整可读闭环 | 4 天 |
+| M3 搜索 | 搜索面板展开动画、建议分组、命中高亮、搜索语法帮助卡 | 搜索可用且好看 | 3 天 |
+| M4 主题与触感 | `ThemeController`、深浅两套玻璃校准、`glass_seg`、`HapticService` + 8 处触发点、状态栏联动 | 切主题不闪、按键有手感 | 2 天 |
+| M5 新闻 | `NewsService`（Telegram + GitHub + HN + Reddit）、`normalizeUrl` + `simhash32` 去重、新闻卡 + 源 chip + 离线角标 | 新闻页可刷、不重复 | 3 天 |
+| M6 版本与 CI | `version.json` 协议、`UpdateService` 三态弹窗、`in_app_update` / APK 安装、`build.yml` 双 job 跑通 | tag 一推就有 ipa + apk | 3 天 |
+| M7 打磨交付 | 动效参数、滚动收缩、可访问性、单测 + golden、上架材料、iOS 审核话术 | TestFlight + APK + 商店 | 5 天 |
+
+总计约 **27 个工作日**（v1.0 是 19 天，+8 天来自 M4/M5/M6 全部新增）。
+
+关键路径：**M1 → M3 → M5**。M4/M6 可以和 M2/M3 并行（改的是不同文件），但没有 M1 的表结构，M5 的新闻根本没有落地容器。
+
+P2 项（AI 摘要、WebDAV 云同步、桌面小组件、URL Scheme 新闻深链）不进里程碑，上架后再排。
+
+---
+
+## 9. 测试与 CI
+
+### 9.1 单测与 golden
+
+```yaml
+# 每次 PR 必跑
+- flutter analyze --fatal-infos
+- dart run build_runner build --delete-conflicting-outputs
+- flutter test
+- flutter test --tags golden        # 组件快照
+```
+
+| # | 目标 | 用例 | 判据 |
+|---|---|---|---|
+| 1 | `Manifest.fromJson` | 缺字段 / 字段类型错 / 超大数组 / 非法 JSON | 不抛未捕获异常，降级为目录扫描 |
+| 2 | 增量 diff | 新增 / 更新 / 删除 / 无变更 四种组合 | 断言 SQL 影响行数 |
+| 3 | sha256 校验 | 篡改正文一个字节 | 抛 `IntegrityError`，不入库 |
+| 4 | front-matter | 有 / 无 / 畸形分隔符 / CRLF | 都出确定结果，不崩 |
+| 5 | **令牌 hex 一致** | `AppTokens.dark.bg == 0xFF08090C`…全套逐个断言 | 防手滑；CI 里同时 `grep` 设计稿 hex 对比 |
+| 6 | **`normalizeUrl` 去重** | 同文不同参（`?utm_source=`）、http/https、尾斜杠、`m.` 移动域、大小写 host | 归一后字符串相等，不同文章不误合 |
+| 7 | **`simhash32` 汉明距离** | 标题改 1 个词 / 标题完全不同 / 空标题 | 改 1 词 ≤ 3（合并），完全不同 > 12，空串返回 0 且不参与判重 |
+| 8 | **`UpdateService` 三态** | 远端 `latest` > 本地 → 提示；`==` → 无提示；`force=true` → 不可关闭 | 三态判定与 §6.9 表一致 |
+| 9 | **`HapticService` 去抖** | 50ms 内连调 5 次 | 只触发 1 次；关掉开关后 0 次 |
+| 10 | 主题跟随 | 模拟 `platformBrightness` 变化 | `AppTokens` 切换，`ScrollController.offset` 不变 |
+
+Golden 测试的坑：`BackdropFilter` 在 `flutter test` 里渲染依赖后端，容易假失败。做法是给 `GlassSurface` 加 `debugDisableBlur` 开关，golden 只测描边、圆角、布局与文字色，不测模糊结果。深浅两套各跑一份。
+
+### 9.2 `build.yml`：tag 一推，双端产物 + 自动回写 version.json
+
+```yaml
+name: build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: '3.27.4'
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Deps
+        working-directory: prompt_vault
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: Analyze & test
+        working-directory: prompt_vault
+        run: |
+          flutter analyze --fatal-infos
+          flutter test
+
+      - name: Build APK (split per ABI)
+        working-directory: prompt_vault
+        run: flutter build apk --release --split-per-abi
+
+      - name: Build AAB
+        working-directory: prompt_vault
+        run: flutter build appbundle --release
+
+      - name: Rename artifacts
+        run: |
+          cd prompt_vault/build/app/outputs/flutter-apk
+          for f in app-*-release.apk; do
+            mv "$f" "prompt-vault-${GITHUB_REF_NAME}-${f#app-}"
+          done
+          ls -lh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: |
+            prompt_vault/build/app/outputs/flutter-apk/prompt-vault-*.apk
+            prompt_vault/build/app/outputs/bundle/release/app-release.aab
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Deps
+        working-directory: prompt_vault
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+
+      # 无签名构建：任何 fork 都能跑通并验证「能编译」
+      - name: Build iOS (no codesign)
+        working-directory: prompt_vault
+        run: flutter build ios --release --no-codesign
+
+      - name: Zip unsigned .app
+        run: |
+          cd prompt_vault/build/ios/iphoneos
+          ditto -c -k --keepParent Runner.app "prompt-vault-${GITHUB_REF_NAME}-unsigned.zip"
+
+      # 有 secrets 时再做签名 ipa；没有就跳过，不 fail
+      - name: Import signing cert
+        if: ${{ secrets.IOS_CERT_P12 != '' }}
+        env:
+          CERT_P12: ${{ secrets.IOS_CERT_P12 }}
+          CERT_PWD: ${{ secrets.IOS_CERT_PASSWORD }}
+          KEYCHAIN_PWD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          PROVISION: ${{ secrets.IOS_PROVISION }}
+        run: |
+          echo "$CERT_P12" | base64 -d > /tmp/cert.p12
+          echo "$PROVISION" | base64 -d > /tmp/profile.mobileprovision
+          security create-keychain -p "$KEYCHAIN_PWD" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$KEYCHAIN_PWD" build.keychain
+          security import /tmp/cert.p12 -k build.keychain -P "$CERT_PWD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PWD" build.keychain
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp /tmp/profile.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/
+
+      - name: Build signed ipa
+        if: ${{ secrets.IOS_CERT_P12 != '' }}
+        working-directory: prompt_vault
+        run: flutter build ipa --release --export-method ad-hoc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: |
+            prompt_vault/build/ios/iphoneos/prompt-vault-*-unsigned.zip
+            prompt_vault/build/ios/ipa/*.ipa
+
+  release:
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Collect
+        run: |
+          mkdir -p out
+          find dist -name '*.apk' -o -name '*.aab' -o -name '*.ipa' -o -name '*.zip' | xargs -I{} cp {} out/ || true
+          ls -lh out
+
+      - name: Parse version from tag
+        id: v
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"          # v1.3.0 → 1.3.0
+          echo "name=${TAG}" >> $GITHUB_OUTPUT
+          echo "code=${GITHUB_RUN_NUMBER}" >> $GITHUB_OUTPUT
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Prompt Vault ${{ steps.v.outputs.name }}
+          draft: false
+          prerelease: false
+          files: out/*
+
+      # 关键一步：把 version.json 回写到仓库，App 端下次检查就能看到
+      - name: Patch version.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VER: ${{ steps.v.outputs.name }}
+          CODE: ${{ steps.v.outputs.code }}
+          REPO: ${{ github.repository }}
+        run: |
+          BASE="https://api.github.com/repos/$REPO/contents/version.json"
+
+          # 取当前 sha（首次可能 404，用 -f 之外的方式容错）
+          SHA=$(curl -s "$BASE" | python3 -c "import sys,json;print(json.load(sys.stdin).get('sha',''))" || true)
+
+          cat > /tmp/version.json <<EOF
+          {
+            "latest": "$VER",
+            "build": $CODE,
+            "beta": null,
+            "min_supported": "1.0.0",
+            "force": false,
+            "silent": false,
+            "notes_url": "https://github.com/$REPO/releases/tag/${{ github.ref_name }}",
+            "url_android": "https://github.com/$REPO/releases/download/${{ github.ref_name }}/prompt-vault-${GITHUB_REF_NAME}-arm64-v8a-release.apk",
+            "url_ios": "https://apps.apple.com/app/id0000000000"
+          }
+          EOF
+
+          CONTENT=$(base64 -w0 /tmp/version.json)
+          if [ -z "$SHA" ]; then
+            curl -sS -X PUT "$BASE" -H "Authorization: token $GH_TOKEN" \
+              -d "{\"message\":\"chore: version $VER\",\"content\":\"$CONTENT\"}"
+          else
+            curl -sS -X PUT "$BASE" -H "Authorization: token $GH_TOKEN" \
+              -d "{\"message\":\"chore: version $VER\",\"content\":\"$CONTENT\",\"sha\":\"$SHA\"}"
+          fi
+```
+
+要点：
+
+- **iOS 的 `--no-codesign` 一定保留**：签名靠 secrets，没配 secrets 的 fork 也能验证编译；否则一 PR 就红。
+- **Android 出 `--split-per-abi`**：三个 ABI 各一个 APK，`arm64-v8a` 是主流，`version.json` 的 `url_android` 就指它。AAB 另存，给 Play 用。
+- **`version.json` 回写用 `contents` API，不是 `git commit`**：workflow 里 checkout 是 detached HEAD，直接 commit push 会被 branch protection 拦。
+- **`build` 字段用 `GITHUB_RUN_NUMBER`**：单调递增，App 端比较用 `build` 优先于 `latest` 字符串——版本号比较永远别靠字符串排序（`1.10.0 < 1.9.0` 是经典坑）。
+
+---
+
+## 10. 风险与对策
+
+| 风险 | 影响 | 对策 |
+|---|---|---|
+| GitHub raw 在国内不稳定 | 同步失败 | 三源 fallback（§5.5）+ 失败不阻塞，用缓存继续 |
+| 未认证 API 60 次/小时 | 同步中途 403 | 不用 API 遍历目录；正文走 raw 不计入 API 限额 |
+| manifest 与正文不一致（手改 md 忘了更新 manifest） | 校验失败、条目缺失 | CI 跑 `build_manifest.py --check`，不一致直接 fail |
+| FTS5 在个别 ROM 缺失 | 搜索崩 | 启动探测 + `LIKE` 降级 |
+| 玻璃层过多导致掉帧 | 体验崩 | §7.7 降级矩阵 + 滚动切档 + 同屏 ≤6 层 |
+| 上游仓库删库 | 语料丢失 | 本地快照 + 软删除 + 回收站 |
+| 语料体积膨胀到 100 MB+ | 首装慢、库大 | 正文懒加载（只存 sha256，点开才拉），manifest 标 `lazy: true` |
+| **Telegram `t.me/s/<channel>` HTML 结构变更** | 新闻页空白 | 解析层只依赖 `<div class="tgme_widget_message">` 下的 `data-post` + `time[datetime]` + `.js-message_text` 三处；结构一变立刻抛出可识别异常，页面显示「抓取失败，显示缓存」而不是空列表；同时在 CI 加一个每日定时任务，跑 `news_parse_smoke_test.dart` 拉真实页面断言能解析出 ≥10 条，结构坏了当天报警 |
+| **私有频道 / 需要加群的频道抓不到** | 该源永远空 | 只支持公开频道；`NewsSources` 表里 `kind=telegram` 的 `key` 必须是能在浏览器匿名打开的 `t.me/s/` 地址；设置页填私有频道时直接提示「公开频道才可抓取」，不静默失败 |
+| **Hacker News Firebase API 匿名受限** | 新闻刷新变慢 | 走 `https://hacker-news.firebaseio.com/v0/topstories.json` 只取 30 条 ID，再并发拿详情，限 4 并发；失败退到 Algolia `hn.algolia.com/api/v1/search_by_date?query=prompt`，两条路都不通就只显示缓存时间戳 |
+| **Reddit 匿名 API 429** | 该源空 | 只读 `https://www.reddit.com/r/<sub>/top.json?t=day&limit=25`，带固定 UA、5 分钟节流；429 时指数退避 3 次后放弃，标记该源 `cooldown_until` |
+| **App Store 审核：「自动更新」描述敏感** | 被拒 2.1 / 2.5.1 | 商店文案只写「检查新版本并跳转 App Store」，**不写「下载安装」**；iOS 端代码里只保留 `itms-apps://` 跳转，不链接任何 ipa 直链；审核备注里说明「iOS 端仅提示存在新版本」（这是 §6.9 平台事实的文案后果） |
+| **`in_app_update` 只在 Play 分发的包生效** | 自签 APK 弹「不支持」 | `startUpdate` 先判 `isUpdateAvailable` 抛异常则退到 APK 下载 + `open_filex` 安装；Android 8+ 需引导用户开「安装未知应用」，UI 上给明确指引文案 |
+| **simhash 误合并** | 两条不同新闻被合成一条 | 汉明距离阈值 3（32 位），且只在「同 source 或 urlNorm 前缀相同」的候选集内比较；合并时保留两条 url 到 `also_on` 字段，详情页可点开原文 |
+| **simhash 全表扫描** | 新闻到 5000 条后刷新变慢 | `NewsItems.titleHash` 建索引但**不做范围查询**，改为先按 `publishedAt` 取最近 7 天（通常 < 300 条）再算距离，复杂度从 O(n) 降到 O(窗口) |
+| **`t.me` 在部分地区/本机不可达** | 频道入口点了没反应，用户以为按钮坏了 | 三级降级：`tg://` 深链 → `https://t.me` 浏览器 → 剪贴板 + SnackBar（§6.11）；副行文案写死，**不显示订阅数、不显示「最后更新」**，避免离线时露出假的「0 订阅」 |
+| **`vbox-Ai/Broken-armor` 当前是空仓库**（无 commit、`main` 不存在） | App 首次启动同步全 404，看起来像 App 坏了 | 首次推送流程写进 §6.12；App 侧把 404 归为「仓库还没有内容」，页面给仓库地址与手动同步按钮，不显示「网络错误」 |
+| **分支保护挡住 workflow 回写** | `version.json` 停在旧值、号段与本地分叉 | `build_number` 回写 `continue-on-error: true`（产物已出，不 fail）；`version.json` 走 `contents` API 而不是 `git push`；两个坑见 §6.12 |
+| **构建号并发冲突**（两台机器同时 bump） | 出两个同号包；或号段回退被 App Store Connect 拒 | 单一真源 `build_number` + `--set=max(本地+1, run_number)`；`bump_build.dart` 里硬拒回退（§6.10 坑 4） |
+
+---
+
+## 11. UI 稿对照
+
+`ui/mock3.py` 一次生成七屏（900×1950），深浅各半：
+
+```powershell
+$py='C:\Users\Administrator\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
+$dir='C:\Users\Administrator\.dsh\profiles\desktop\ai-jailbreak-reader\ui'
+& $py (Join-Path $dir 'mock3.py') $dir
+```
+
+| 文件 | 屏 | 要素 | 章节 |
+|---|---|---|---|
+| `01-home-dark.png` | 首页（深） | 大标题 + mint 在线点、3 统计卡（184 / 32 / 1.3MB）、提供方 chip 横滚、条目卡（图标块 + 标题 + 提供方·分类 + KB + 路径）、底栏 4 项 + 独立搜索圆键 | §3.4 §4.2 §7.4 |
+| `02-news-dark.png` | 新闻（深） | 源 chip（Telegram / 仓库 / HN / Reddit）、新闻卡（源徽标 + 相对时间 + 摘要 + 未读点）、离线缓存角标 | §4.8 §6.8 §5.7 |
+| `03-search-dark.png` | 搜索（深） | 全宽玻璃搜索条 + 取消、分组建议（提供方 / 标签 / 正文命中）、结果卡内命中片段 mint 高亮、`12 条结果 · 显示前 3`、底部「搜索语法」玻璃卡 | §4.2 F-13 §7.5 |
+| `04-detail-dark.png` | 详情（深） | 玻璃工具栏（返回 / … / 收藏 / 分享）、meta 玻璃条（含 sha 前缀）、等宽正文 + 左侧 mint 竖线、底部 复制 / 收藏 / 导出 三胶囊 | §4.2 F-16 F-24 §7.3 |
+| `05-settings-dark.png` | 设置（深） | **7 组卡**（语料与同步 / 外观 / 交互与反馈 / 新闻 / 版本与更新 / **社区与关于** / 隐私）、深浅模式分段控件、按键震动 toggle、版本行（`1.3.0 (42)` 右值 + 构建副行 + amber 状态点）、Telegram 行（azure badge + 右值 `@Aivbox` + ↗）、开源仓库行（`GitHub` + ↗） | §3.5 §4.6 §4.9 §4.11 §6.10 §6.11 |
+| `06-home-light.png` | 首页（浅） | 浅色令牌全量验证：白卡片 + 灰底 + mint 深一档、底栏 tint +34、阴影 α0.13 | §7.1 §7.9 |
+| `07-settings-light.png` | 设置（浅） | 白胶囊分段控件（不反色）、双段 `bottom_fade` 无透字、行分隔线 `#D6DAE3`、社区组两行在浅色下 badge 底与 ↗ 无深描边（不「脏」） | §7.9 §4.11 |
+
+验收结论（逐张目视过，Observed）：
+
+- 无文字溢出、无玻璃块重叠、无缝宽溢出；
+- 浅色两屏不「脏」：卡片是白不是灰，mint 是 `#10A860` 不是荧光绿；
+- 底栏与搜索键间隙 24px 在两主题下都清晰，没有「看起来连成一块」；
+- 设置页滚到底（模拟态）无透字。
+
+改色流程：只改 `mock3.py` 顶部 `DARK` / `LIGHT` 两个 dict，重跑上面两条命令，七张一起更新；改完必须同步 `AppTokens`（§7.1 表就是对照表）。
+
+---
+
+## 12. 下一步可执行的命令
+
+```bash
+# 1. 建工程（注意 --org 换成你自己的）
+flutter create --org com.b1n4ry --platforms=ios,android prompt_vault
+cd prompt_vault
+
+# 2. 装依赖（把 §6.1 的 pubspec.yaml 整段覆盖进去）
+flutter pub get
+
+# 3. 生成 drift + freezed + json_serializable 代码
+dart run build_runner build --delete-conflicting-outputs
+
+# 4. 语料侧：生成 manifest 并校验
+python build_manifest.py . --out manifest.json --check
+python verify_provenance.py          # 抽查 sha256 三方一致
+
+# 5. 跑起来看玻璃（务必 profile，debug 模式必掉帧）
+flutter run --profile
+
+# 6. 本地先验一遍 CI 会跑的东西
+flutter analyze --fatal-infos
+flutter test
+flutter test --tags golden
+
+# 7. 本地出包：构建号自动 +1，并断言 pubspec 与 build_number 一致
+dart run tool/bump_build.dart                  # 打印 BUILD_NUMBER= / APP_VERSION=
+dart run tool/check_version.dart               # 不一致就 exit 1
+pwsh tool/build.ps1                            # Windows → APK
+./tool/build.sh                                # macOS / Linux → ipa
+
+# 8. 推 tag 触发双端构建（先在仓库配好 secrets）
+git tag v1.3.0 && git push origin v1.3.0
+gh run watch                                   # 看进度
+gh release view v1.3.0 --json assets -q '.assets[].name'
+
+# 9. 手动出包（不推 tag），号段照样递增
+gh workflow run build.yml
+
+# 10. 验 version.json 已回写（仓库固定 vbox-Ai/Broken-armor）
+curl -s https://raw.githubusercontent.com/vbox-Ai/Broken-armor/main/version.json | python -m json.tool
+curl -s https://raw.githubusercontent.com/vbox-Ai/Broken-armor/main/build_number
+```
+
+需要配的仓库 secrets（Settings → Secrets → Actions）：
+
+| secret | 用途 | 缺了会怎样 |
+|---|---|---|
+| `IOS_CERT_P12` | 分发证书 base64 | iOS 只出 unsigned zip |
+| `IOS_CERT_PASSWORD` | 证书密码 | 同上 |
+| `IOS_PROVISION` | mobileprovision base64 | 同上 |
+| `KEYCHAIN_PASSWORD` | CI 临时 keychain 密码（随便设） | 同上 |
+| `GITHUB_TOKEN` | 自动提供，回写 `version.json` 用 | 需要手动放 `contents: write` 权限 |
+
+---
+
+*文档结束。配套产出：UI 稿 `ui/mock3.py` 与 `ui/01-home-dark.png` … `07-settings-light.png` 七张（**已含设置页 7 组 + Telegram 频道入口 + 开源仓库入口 + `1.3.0 (build 42)` 版本展示**）；语料构建 `build_snapshot.py`；溯源校验 `verify_provenance.py`；成品阅读器 `reader-real.html`（184 条 / 32 提供方 / 1335.7 KB）。仓库：`github.com/vbox-Ai/Broken-armor`，频道：`t.me/Aivbox`。*

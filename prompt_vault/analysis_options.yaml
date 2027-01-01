@@ -1,0 +1,20 @@
+analyzer:
+  errors:
+    todo: ignore
+    avoid_print: ignore
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+  language:
+    strict-casts: false
+    strict-raw-types: false
+
+linter:
+  rules:
+    - prefer_const_constructors
+    - prefer_const_literals_to_create_immutables
+    - prefer_final_locals
+    - avoid_unnecessary_containers
+    - sized_box_for_whitespace
+    - use_super_parameters

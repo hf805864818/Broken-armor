@@ -1,0 +1,43 @@
+﻿flutter.bat : Flutter assets will be downloaded from https://storage.flutter-io.cn. Make sure you trust this source!
+所在位置 行:8 字符: 1
++ & 'C:\dev\flutter\bin\flutter.bat' test --reporter compact 2>&1 | Out ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Flutter assets ...st this source!:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+00:00 +0: loading C:/Users/Administrator/.dsh/profiles/desktop/ai-jailbreak-reader/prompt_vault/test/widget_test.dart                                                                                  
+00:01 +0: loading C:/Users/Administrator/.dsh/profiles/desktop/ai-jailbreak-reader/prompt_vault/test/widget_test.dart                                                                                  
+00:02 +0: loading C:/Users/Administrator/.dsh/profiles/desktop/ai-jailbreak-reader/prompt_vault/test/widget_test.dart                                                                                  
+00:03 +0: loading C:/Users/Administrator/.dsh/profiles/desktop/ai-jailbreak-reader/prompt_vault/test/widget_test.dart                                                                                  
+00:04 +0: loading C:/Users/Administrator/.dsh/profiles/desktop/ai-jailbreak-reader/prompt_vault/test/widget_test.dart                                                                                  
+00:04 +0: PromptRepository 种子规模与统计口径一致                                                                                                                                                                 
+00:04 +1: PromptRepository 种子规模与统计口径一致                                                                                                                                                                 
+00:04 +1: PromptRepository toggleStar 翻转单条并同步收藏列表                                                                                                                                                      
+00:04 +2: PromptRepository toggleStar 翻转单条并同步收藏列表                                                                                                                                                      
+00:04 +2: PromptRepository togglePin 翻转置顶且 pinnedEntries 跟随                                                                                                                                            
+00:04 +3: PromptRepository togglePin 翻转置顶且 pinnedEntries 跟随                                                                                                                                            
+00:04 +3: PromptRepository filterByTag 只留带该标签的条目                                                                                                                                                       
+00:04 +4: PromptRepository filterByTag 只留带该标签的条目                                                                                                                                                       
+00:04 +4: PromptRepository search 命中标题关键词且按 slug 可回溯                                                                                                                                                   
+00:04 +5: PromptRepository search 命中标题关键词且按 slug 可回溯                                                                                                                                                   
+00:04 +5: PromptRepository markChannelRead 清零该频道未读                                                                                                                                                     
+00:04 +6: PromptRepository markChannelRead 清零该频道未读                                                                                                                                                     
+00:04 +6: PromptRepository bySlug 对未知 slug 返回 null                                                                                                                                                     
+00:04 +7: PromptRepository bySlug 对未知 slug 返回 null                                                                                                                                                     
+00:04 +7: diffLines 单行改动统计为 1 增 1 删                                                                                                                                                                    
+00:04 +8: diffLines 单行改动统计为 1 增 1 删                                                                                                                                                                    
+00:04 +8: diffLines 文本相同没有差异                                                                                                                                                                           
+00:04 +9: diffLines 文本相同没有差异                                                                                                                                                                           
+00:04 +9: App 启动后挂上 4 tab 外壳                                                                                                                                                                           
+00:05 +9: App 启动后挂上 4 tab 外壳                                                                                                                                                                           
+00:06 +9: App 启动后挂上 4 tab 外壳                                                                                                                                                                           
+00:07 +9: App 启动后挂上 4 tab 外壳                                                                                                                                                                           
+00:07 +10: App 启动后挂上 4 tab 外壳                                                                                                                                                                          
+00:07 +10: 设置页 5 项开关从 SharedPreferences 读回并写盘                                                                                                                                                          
+00:08 +10: 设置页 5 项开关从 SharedPreferences 读回并写盘                                                                                                                                                          
+00:08 +11: 设置页 5 项开关从 SharedPreferences 读回并写盘                                                                                                                                                          
+00:08 +11: 语言与主题各写各的盘，键不互相覆盖                                                                                                                                                                           
+00:09 +11: 语言与主题各写各的盘，键不互相覆盖                                                                                                                                                                           
+00:09 +12: 语言与主题各写各的盘，键不互相覆盖                                                                                                                                                                           
+00:09 +12: All tests passed!                                                                                                                                                                           

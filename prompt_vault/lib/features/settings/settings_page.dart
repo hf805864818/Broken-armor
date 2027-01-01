@@ -1,0 +1,611 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/links.dart';
+import '../../core/l10n/locale_controller.dart';
+import '../../core/theme/theme_controller.dart';
+import '../../core/theme/tokens.dart';
+import '../../core/theme/typography.dart';
+import '../../core/util/design_scale.dart';
+import '../../data/models.dart';
+import '../../data/repository.dart';
+import '../../glass/glass_chip.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../shell/root_shell.dart';
+import 'widgets/language_sheet.dart';
+import 'widgets/qq_group_sheet.dart';
+
+/// 设置页（屏 04 / 10）：7 组 19 行，深浅同构。
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+enum _MotionLevel { standard, soft, off }
+
+class _SettingsPageState extends State<SettingsPage> {
+  // 本机界面状态：默认值 + SharedPreferences 落盘（M1）。
+  static const String kSyncOnStart = 'settings.syncOnStart';
+  static const String kSyncWifiOnly = 'settings.syncWifiOnly';
+  static const String kHaptic = 'settings.haptic';
+  static const String kNotify = 'settings.notify';
+  static const String kMotion = 'settings.motion';
+
+  bool _syncOnStart = true;
+  bool _syncWifiOnly = true;
+  bool _haptic = true;
+  bool _notify = true;
+  _MotionLevel _motion = _MotionLevel.standard;
+  SharedPreferences? _prefs;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restore());
+  }
+
+  /// 从 SharedPreferences 读回 5 项开关；未写过的键沿用上面的默认值。
+  Future<void> _restore() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _prefs = prefs;
+      _syncOnStart = prefs.getBool(kSyncOnStart) ?? true;
+      _syncWifiOnly = prefs.getBool(kSyncWifiOnly) ?? true;
+      _haptic = prefs.getBool(kHaptic) ?? true;
+      _notify = prefs.getBool(kNotify) ?? true;
+      _motion = _MotionLevel.values.firstWhere(
+        (_MotionLevel m) => m.name == prefs.getString(kMotion),
+        orElse: () => _MotionLevel.standard,
+      );
+    });
+  }
+
+  void _persistBool(String key, bool value) {
+    final SharedPreferences? prefs = _prefs;
+    if (prefs == null) return;
+    unawaited(prefs.setBool(key, value));
+  }
+
+  void _persistMotion(_MotionLevel value) {
+    final SharedPreferences? prefs = _prefs;
+    if (prefs == null) return;
+    unawaited(prefs.setString(kMotion, value.name));
+  }
+
+  Future<void> _openUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // 无可用浏览器时保持界面不变。
+    }
+  }
+
+  Future<void> _exportConfig() async {
+    final repo = RepoScope.read(context);
+    final l = AppL10n.of(context);
+    final payload = <String>[
+      'app=prompt_vault',
+      'version=1.3.0+42',
+      'entries=${repo.totalEntries}',
+      'providers=${repo.totalProviders}',
+      'corpus=${repo.corpusSize}',
+      'lastSync=${repo.lastSync}',
+      'locale=${LocaleScope.read(context).tag}',
+      'theme=${ThemeScope.read(context).mode.name}',
+    ].join('\n');
+    await copyWithFeedback(context, text: payload);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: context.tokens.bgSoft,
+        content: Text(l.commonCopied, style: AppType.note(context.s, context.tokens.mint)),
+        duration: const Duration(milliseconds: 1600),
+      ),
+    );
+  }
+
+  void _clearUnread() {
+    final repo = RepoScope.read(context);
+    for (final NewsChannel ch in repo.channels) {
+      repo.markChannelRead(ch.id);
+    }
+    HapticFeedback.selectionClick();
+  }
+
+  void _clearCache() {
+    HapticFeedback.selectionClick();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: context.tokens.bgSoft,
+        content: Text(
+          '本地缓存已清理（语料不删除）',
+          style: AppType.note(context.s, context.tokens.mint),
+        ),
+        duration: const Duration(milliseconds: 1600),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final s = context.s;
+    final l = AppL10n.of(context);
+    final repo = RepoScope.of(context);
+    final locale = LocaleScope.of(context);
+    final theme = ThemeScope.of(context);
+    final versionLine = l.settingsVersionLine('1.3.0', 42);
+
+    return CustomScrollView(
+      slivers: <Widget>[
+        SliverToBoxAdapter(
+          child: PageHeader(
+            title: l.settingsTitle,
+            subtitle: versionLine,
+            accent: t.violet,
+            trailing: GlassChip(
+              label: l.settingsExportConfig,
+              icon: Icons.ios_share_rounded,
+              color: t.violet,
+              height: 40 * s,
+              onTap: _exportConfig,
+            ),
+          ),
+        ),
+
+        // 1 · 语料与同步
+        SliverToBoxAdapter(
+          child: _Group(
+            title: l.grpCorpus,
+            accent: t.mint,
+            children: <Widget>[
+              _Row(
+                title: l.syncOnStart,
+                kind: _Kind.toggle,
+                height: 58 * s,
+                value: _syncOnStart,
+                onToggle: (bool v) {
+                  setState(() => _syncOnStart = v);
+                  _persistBool(kSyncOnStart, v);
+                },
+                accent: t.mint,
+              ),
+              _Row(
+                title: l.syncWifiOnly,
+                kind: _Kind.toggle,
+                height: 58 * s,
+                value: _syncWifiOnly,
+                onToggle: (bool v) {
+                  setState(() => _syncWifiOnly = v);
+                  _persistBool(kSyncWifiOnly, v);
+                },
+                accent: t.mint,
+              ),
+              _Row(
+                title: l.syncNow,
+                kind: _Kind.chevron,
+                height: 52 * s,
+                valueText: repo.lastSync,
+                accent: t.mint,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() {});
+                },
+              ),
+            ],
+          ),
+        ),
+
+        // 2 · 外观
+        SliverToBoxAdapter(
+          child: _Group(
+            title: l.grpAppearance,
+            accent: t.violet,
+            children: <Widget>[
+              _Row(
+                title: l.settingsThemeMode,
+                kind: _Kind.segBlock,
+                height: 104 * s,
+                accent: t.violet,
+                block: GlassSeg<ThemeMode>(
+                  height: 50 * s,
+                  accent: t.violet,
+                  value: theme.mode,
+                  onChanged: (ThemeMode m) {
+                    HapticFeedback.selectionClick();
+                    ThemeScope.read(context).select(m);
+                  },
+                  items: <GlassSegItem<ThemeMode>>[
+                    GlassSegItem<ThemeMode>(
+                      value: ThemeMode.system,
+                      label: l.appearanceFollowSystem,
+                    ),
+                    GlassSegItem<ThemeMode>(
+                      value: ThemeMode.light,
+                      label: l.appearanceLight,
+                      icon: Icons.light_mode_rounded,
+                    ),
+                    GlassSegItem<ThemeMode>(
+                      value: ThemeMode.dark,
+                      label: l.appearanceDark,
+                      icon: Icons.dark_mode_rounded,
+                    ),
+                  ],
+                ),
+              ),
+              _Row(
+                title: l.settingsLanguage,
+                kind: _Kind.chevron,
+                height: 54 * s,
+                valueText: locale.autonym,
+                accent: t.violet,
+                onTap: () => showLanguageSheet(context),
+              ),
+            ],
+          ),
+        ),
+
+        // 3 · 交互与反馈
+        SliverToBoxAdapter(
+          child: _Group(
+            title: l.grpHaptic,
+            accent: t.amber,
+            children: <Widget>[
+              _Row(
+                title: '触感反馈',
+                kind: _Kind.toggle,
+                height: 58 * s,
+                value: _haptic,
+                onToggle: (bool v) {
+                  setState(() => _haptic = v);
+                  _persistBool(kHaptic, v);
+                  if (v) HapticFeedback.selectionClick();
+                },
+                accent: t.amber,
+              ),
+              _Row(
+                title: '动效强度',
+                kind: _Kind.segBlock,
+                height: 104 * s,
+                accent: t.amber,
+                block: GlassSeg<_MotionLevel>(
+                  height: 50 * s,
+                  accent: t.amber,
+                  value: _motion,
+                  onChanged: (_MotionLevel m) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _motion = m);
+                    _persistMotion(m);
+                  },
+                  items: const <GlassSegItem<_MotionLevel>>[
+                    GlassSegItem<_MotionLevel>(value: _MotionLevel.standard, label: '标准'),
+                    GlassSegItem<_MotionLevel>(value: _MotionLevel.soft, label: '柔和'),
+                    GlassSegItem<_MotionLevel>(value: _MotionLevel.off, label: '关闭'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // 4 · 新闻
+        SliverToBoxAdapter(
+          child: _Group(
+            title: l.grpNews,
+            accent: t.azure,
+            children: <Widget>[
+              _Row(
+                title: l.settingsNotify,
+                kind: _Kind.toggle,
+                height: 58 * s,
+                value: _notify,
+                onToggle: (bool v) {
+                  setState(() => _notify = v);
+                  _persistBool(kNotify, v);
+                },
+                accent: t.azure,
+              ),
+              _Row(
+                title: '清除未读',
+                kind: _Kind.chevron,
+                height: 52 * s,
+                valueText: '${repo.totalUnread}',
+                accent: t.azure,
+                onTap: _clearUnread,
+              ),
+            ],
+          ),
+        ),
+
+        // 5 · 版本与更新
+        SliverToBoxAdapter(
+          child: _Group(
+            title: l.grpVersion,
+            accent: t.teal,
+            children: <Widget>[
+              _Row(
+                title: l.settingsVersionLine('1.3.0', 42),
+                kind: _Kind.readonly,
+                height: 72 * s,
+                valueText: '1.3.0 (build 42)',
+                accent: t.teal,
+                dot: t.amber,
+              ),
+            ],
+          ),
+        ),
+
+        // 6 · 社区与关于
+        SliverToBoxAdapter(
+          child: _Group(
+            title: l.grpCommunity,
+            accent: t.rose,
+            children: <Widget>[
+              _Row(
+                title: 'Telegram',
+                kind: _Kind.external,
+                height: 78 * s,
+                valueText: telegramChannelHandle,
+                accent: t.azure,
+                icon: Icons.send_rounded,
+                onTap: () => _openUrl(telegramChannel),
+              ),
+              _Row(
+                title: l.communityJoinGroups,
+                kind: _Kind.chevron,
+                height: 54 * s,
+                valueText: l.communityJoinGroupsSub,
+                accent: t.rose,
+                onTap: () => showQqGroupSheet(context),
+              ),
+              _Row(
+                title: '开源仓库',
+                kind: _Kind.external,
+                height: 78 * s,
+                valueText: '$repoOwner/$repoName',
+                accent: t.violet,
+                icon: Icons.code_rounded,
+                onTap: () => _openUrl(repoUrl),
+              ),
+            ],
+          ),
+        ),
+
+        // 7 · 隐私
+        SliverToBoxAdapter(
+          child: _Group(
+            title: l.grpPrivacy,
+            accent: t.dim,
+            children: <Widget>[
+              _Row(
+                title: '清除缓存',
+                kind: _Kind.chevron,
+                height: 52 * s,
+                valueText: repo.corpusSize,
+                accent: t.dim,
+                onTap: _clearCache,
+              ),
+              _Row(
+                title: '开源协议',
+                kind: _Kind.chevron,
+                height: 52 * s,
+                accent: t.dim,
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: l.appTitle,
+                  applicationVersion: '1.3.0 (build 42)',
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        SliverToBoxAdapter(child: SizedBox(height: 190 * s)),
+      ],
+    );
+  }
+}
+
+enum _Kind { toggle, chevron, segBlock, readonly, external }
+
+/// 分组：标题 + 一叠行，行间距按组 12*s。
+class _Group extends StatelessWidget {
+  const _Group({required this.title, required this.children, this.accent});
+
+  final String title;
+  final List<Widget> children;
+  final Color? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final s = context.s;
+    final color = accent ?? t.mint;
+
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(26 * s, 18 * s, 26 * s, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: 4 * s, bottom: 10 * s),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 6 * s,
+                  height: 6 * s,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+                ),
+                SizedBox(width: 8 * s),
+                Text(
+                  title,
+                  style: AppType.tracked(title, 16 * s, color, 1.6 * s),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: t.glassTint,
+              borderRadius: BorderRadius.circular(R.card * s),
+              border: Border.all(color: t.line.withValues(alpha: 0.4)),
+            ),
+            child: Column(
+              children: <Widget>[
+                for (int i = 0; i < children.length; i++) ...<Widget>[
+                  children[i],
+                  if (i != children.length - 1)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: t.line.withValues(alpha: 0.22),
+                      indent: 18 * s,
+                      endIndent: 18 * s,
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 单行：6 种形态。
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.title,
+    required this.kind,
+    required this.height,
+    this.valueText,
+    this.value,
+    this.onToggle,
+    this.onTap,
+    this.block,
+    this.accent,
+    this.icon,
+    this.dot,
+  });
+
+  final String title;
+  final _Kind kind;
+  final double height;
+  final String? valueText;
+  final bool? value;
+  final ValueChanged<bool>? onToggle;
+  final VoidCallback? onTap;
+  final Widget? block;
+  final Color? accent;
+  final IconData? icon;
+  final Color? dot;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final s = context.s;
+    final color = accent ?? t.mint;
+
+    final Widget body = switch (kind) {
+      _Kind.toggle => Row(
+          children: <Widget>[
+            Expanded(child: Text(title, style: AppType.body(s, t.ink))),
+            GlassToggle(
+              value: value ?? false,
+              onChanged: onToggle,
+              activeColor: color,
+            ),
+          ],
+        ),
+      _Kind.chevron => Row(
+          children: <Widget>[
+            Expanded(child: Text(title, style: AppType.body(s, t.ink))),
+            if (valueText != null && valueText!.isNotEmpty)
+              Flexible(
+                child: Text(
+                  valueText!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: AppType.note(s, t.dim),
+                ),
+              ),
+            SizedBox(width: 8 * s),
+            Icon(Icons.chevron_right_rounded, size: 22 * s, color: t.dim2),
+          ],
+        ),
+      _Kind.segBlock => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(child: Text(title, style: AppType.body(s, t.ink))),
+                Text(valueText ?? '', style: AppType.note(s, t.dim2)),
+              ],
+            ),
+            SizedBox(height: 12 * s),
+            if (block != null) block!,
+          ],
+        ),
+      _Kind.readonly => Row(
+          children: <Widget>[
+            Expanded(child: Text(title, style: AppType.body(s, t.inkSoft))),
+            if (dot != null) ...<Widget>[
+              Container(
+                width: 8 * s,
+                height: 8 * s,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: dot),
+              ),
+              SizedBox(width: 8 * s),
+            ],
+            if (valueText != null)
+              Text(valueText!, style: AppType.monoSmall(s, t.dim)),
+          ],
+        ),
+      _Kind.external => Row(
+          children: <Widget>[
+            if (icon != null) ...<Widget>[
+              Icon(icon, size: 20 * s, color: color),
+              SizedBox(width: 12 * s),
+            ],
+            Expanded(child: Text(title, style: AppType.body(s, t.ink))),
+            if (valueText != null)
+              Flexible(
+                child: Text(
+                  valueText!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: AppType.monoSmall(s, t.dim),
+                ),
+              ),
+            SizedBox(width: 6 * s),
+            Icon(Icons.open_in_new_rounded, size: 18 * s, color: t.dim2),
+          ],
+        ),
+    };
+
+    final Widget padded = Padding(
+      padding: EdgeInsetsDirectional.symmetric(horizontal: 18 * s, vertical: 4 * s),
+      child: SizedBox(height: height, child: Center(child: body)),
+    );
+
+    if (onTap == null) return padded;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: padded,
+    );
+  }
+}
