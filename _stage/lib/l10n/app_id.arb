@@ -26,5 +26,21 @@
   "commonRetry": "Coba lagi",
   "commonDone": "Selesai",
   "stateErrorTitle": "Terjadi kesalahan",
-  "stateEmpty": "Belum ada apa pun di sini"
+  "stateEmpty": "Belum ada apa pun di sini",
+  "settingsFontScale": "Ukuran huruf",
+  "settingsFontScaleHint": "Menyesuaikan semua teks seketika, tanpa mulai ulang",
+  "settingsFontScalePreview": "Pratinjau: offline, variabel bisa diisi",
+  "settingsFontScaleReset": "Kembalikan default",
+  "settingsFontScalePercent": "{percent}%",
+  "@settingsFontScalePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "newsDetailLink": "Lihat detail",
+  "newsDetailOpen": "Buka asli",
+  "newsDetailNoLink": "Postingan ini tanpa tautan luar",
+  "newsDetailNotFound": "Postingan ini tidak ada lagi"
 }

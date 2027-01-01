@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/links.dart';
 import '../../core/l10n/locale_controller.dart';
+import '../../core/theme/font_scale_controller.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
@@ -101,6 +102,7 @@ class _SettingsPageState extends State<SettingsPage> {
       'lastSync=${repo.lastSync}',
       'locale=${LocaleScope.read(context).tag}',
       'theme=${ThemeScope.read(context).mode.name}',
+      'fontScale=${FontScaleScope.read(context).percent}',
     ].join('\n');
     await copyWithFeedback(context, text: payload);
     if (!mounted) return;
@@ -145,6 +147,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final repo = RepoScope.of(context);
     final locale = LocaleScope.of(context);
     final theme = ThemeScope.of(context);
+    final fontScale = FontScaleScope.of(context);
     final versionLine = l.settingsVersionLine('1.3.0', 42);
 
     return CustomScrollView(
@@ -242,6 +245,27 @@ class _SettingsPageState extends State<SettingsPage> {
                       icon: Icons.dark_mode_rounded,
                     ),
                   ],
+                ),
+              ),
+              _Row(
+                title: l.settingsFontScale,
+                kind: _Kind.segBlock,
+                height: 206 * s,
+                accent: t.violet,
+                valueText: l.settingsFontScalePercent(fontScale.percent),
+                block: _FontScaleBlock(
+                  scale: fontScale.scale,
+                  accent: t.violet,
+                  previewText: l.settingsFontScalePreview,
+                  hintText: l.settingsFontScaleHint,
+                  resetLabel: l.settingsFontScaleReset,
+                  onChanged: (double v) {
+                    FontScaleScope.read(context).stepTo(v);
+                  },
+                  onReset: () {
+                    HapticFeedback.selectionClick();
+                    FontScaleScope.read(context).reset();
+                  },
                 ),
               ),
               _Row(
@@ -606,6 +630,89 @@ class _Row extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: padded,
+    );
+  }
+}
+
+/// 字号块：滑块 + 预览 + 说明 + 恢复默认。
+///
+/// 滑块只把新值交给 [onChanged]（→ `FontScaleScope.read(context).stepTo`），
+/// 自己不留状态；重建由 `InheritedNotifier` 触发。
+class _FontScaleBlock extends StatelessWidget {
+  const _FontScaleBlock({
+    required this.scale,
+    required this.accent,
+    required this.previewText,
+    required this.hintText,
+    required this.resetLabel,
+    required this.onChanged,
+    required this.onReset,
+  });
+
+  final double scale;
+  final Color accent;
+  final String previewText;
+  final String hintText;
+  final String resetLabel;
+  final ValueChanged<double> onChanged;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final s = context.s;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: SliderTheme(
+                data: SliderThemeData(
+                  trackHeight: 6 * s,
+                  activeTrackColor: accent,
+                  inactiveTrackColor: t.line.withValues(alpha: 0.45),
+                  thumbColor: accent,
+                  overlayColor: accent.withValues(alpha: 0.16),
+                  thumbShape: RoundSliderThumbShape(enabledThumbRadius: 10 * s),
+                  overlayShape: RoundSliderOverlayShape(overlayRadius: 19 * s),
+                ),
+                child: Slider(
+                  value: scale,
+                  min: FontScaleController.min,
+                  max: FontScaleController.max,
+                  divisions: FontScaleController.divisions,
+                  onChanged: onChanged,
+                ),
+              ),
+            ),
+            SizedBox(width: 14 * s),
+            GlassChip(
+              label: resetLabel,
+              icon: Icons.restart_alt_rounded,
+              color: accent,
+              height: 38 * s,
+              radius: 24 * s,
+              onTap: onReset,
+            ),
+          ],
+        ),
+        SizedBox(height: 8 * s),
+        Text(
+          previewText,
+          style: AppType.prose(s, t.inkSoft),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        SizedBox(height: 6 * s),
+        Text(
+          hintText,
+          style: AppType.note(s, t.dim2),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
     );
   }
 }

@@ -26,5 +26,21 @@
   "commonRetry": "Erneut versuchen",
   "commonDone": "Fertig",
   "stateErrorTitle": "Etwas ist schiefgelaufen",
-  "stateEmpty": "Hier ist noch nichts"
+  "stateEmpty": "Hier ist noch nichts",
+  "settingsFontScale": "Schriftgröße",
+  "settingsFontScaleHint": "Skaliert allen Text sofort, kein Neustart",
+  "settingsFontScalePreview": "Vorschau: offline, Variablen ausfüllbar",
+  "settingsFontScaleReset": "Zurücksetzen",
+  "settingsFontScalePercent": "{percent}%",
+  "@settingsFontScalePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "newsDetailLink": "Details ansehen",
+  "newsDetailOpen": "Original öffnen",
+  "newsDetailNoLink": "Kein externer Link für diesen Beitrag",
+  "newsDetailNotFound": "Dieser Beitrag existiert nicht mehr"
 }

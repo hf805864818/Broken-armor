@@ -26,5 +26,21 @@
   "commonRetry": "再試行",
   "commonDone": "完了",
   "stateErrorTitle": "エラーが発生しました",
-  "stateEmpty": "まだ何もありません"
+  "stateEmpty": "まだ何もありません",
+  "settingsFontScale": "文字サイズ",
+  "settingsFontScaleHint": "全画面のテキストを即時に拡大・縮小します。再起動は不要です",
+  "settingsFontScalePreview": "プレビュー：オフラインで閲覧可・変数入力可",
+  "settingsFontScaleReset": "既定値に戻す",
+  "settingsFontScalePercent": "{percent}%",
+  "@settingsFontScalePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "newsDetailLink": "詳細を見る",
+  "newsDetailOpen": "元の記事を開く",
+  "newsDetailNoLink": "この投稿に外部リンクはありません",
+  "newsDetailNotFound": "この投稿はもう存在しません"
 }

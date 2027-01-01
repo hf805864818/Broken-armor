@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../features/detail/detail_page.dart';
 import '../features/favorites/favorites_page.dart';
 import '../features/home/home_page.dart';
+import '../features/news/news_detail_page.dart';
 import '../features/news/news_page.dart';
 import '../features/settings/settings_page.dart';
 import '../features/shell/root_shell.dart';
@@ -17,6 +18,10 @@ abstract final class AppRouter {
 
   /// 详情页：`/entry/<slug>`
   static String entry(String slug) => '/entry/$slug';
+
+  /// 单条动态详情：`/newsitem/<id>`
+  static const String newsItemPrefix = '/newsitem/';
+  static String newsItem(String id) => '$newsItemPrefix$id';
 
   /// 4 个 tab 的顺序即 ShellBar 的索引。
   static const List<String> tabs = <String>[home, news, favorites, settings];
@@ -40,6 +45,11 @@ abstract final class AppRouter {
       final slug = name.substring('/entry/'.length);
       if (slug.isEmpty) return _page(const RootShell(), settings);
       return _page(DetailPage(slug: slug), settings);
+    }
+    if (name.startsWith(newsItemPrefix)) {
+      final id = name.substring(newsItemPrefix.length);
+      if (id.isEmpty) return _page(const RootShell(initialIndex: 1), settings);
+      return _page(NewsDetailPage(id: id), settings);
     }
 
     return _page(const RootShell(), settings);
@@ -82,6 +92,11 @@ abstract final class AppRouter {
   /// 详情页 push（无底栏）。
   static Future<void> openEntry(BuildContext context, String slug) {
     return Navigator.of(context).pushNamed(entry(slug));
+  }
+
+  /// 新闻详情 push（无底栏）。
+  static Future<void> openNewsItem(BuildContext context, String id) {
+    return Navigator.of(context).pushNamed(newsItem(id));
   }
 }
 

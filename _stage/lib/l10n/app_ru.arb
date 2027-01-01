@@ -26,5 +26,21 @@
   "commonRetry": "Повторить",
   "commonDone": "Готово",
   "stateErrorTitle": "Что-то пошло не так",
-  "stateEmpty": "Здесь пока ничего нет"
+  "stateEmpty": "Здесь пока ничего нет",
+  "settingsFontScale": "Размер шрифта",
+  "settingsFontScaleHint": "Мгновенно масштабирует весь текст без перезапуска",
+  "settingsFontScalePreview": "Предпросмотр: офлайн, переменные заполняемы",
+  "settingsFontScaleReset": "Сбросить",
+  "settingsFontScalePercent": "{percent}%",
+  "@settingsFontScalePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "newsDetailLink": "Подробнее",
+  "newsDetailOpen": "Открыть оригинал",
+  "newsDetailNoLink": "У этой записи нет внешней ссылки",
+  "newsDetailNotFound": "Эта запись больше не существует"
 }

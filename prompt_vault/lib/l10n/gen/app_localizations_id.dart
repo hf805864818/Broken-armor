@@ -261,4 +261,35 @@ class AppL10nId extends AppL10n {
 
   @override
   String get stateEmpty => 'Belum ada apa pun di sini';
+
+  @override
+  String get settingsFontScale => 'Ukuran huruf';
+
+  @override
+  String get settingsFontScaleHint =>
+      'Menyesuaikan semua teks seketika, tanpa mulai ulang';
+
+  @override
+  String get settingsFontScalePreview =>
+      'Pratinjau: offline, variabel bisa diisi';
+
+  @override
+  String get settingsFontScaleReset => 'Kembalikan default';
+
+  @override
+  String settingsFontScalePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get newsDetailLink => 'Lihat detail';
+
+  @override
+  String get newsDetailOpen => 'Buka asli';
+
+  @override
+  String get newsDetailNoLink => 'Postingan ini tanpa tautan luar';
+
+  @override
+  String get newsDetailNotFound => 'Postingan ini tidak ada lagi';
 }

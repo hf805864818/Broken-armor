@@ -112,5 +112,21 @@
   "commonRetry": "Retry",
   "commonDone": "Done",
   "stateErrorTitle": "Something went wrong",
-  "stateEmpty": "Nothing here yet"
+  "stateEmpty": "Nothing here yet",
+  "settingsFontScale": "Font size",
+  "settingsFontScaleHint": "Scales all text instantly, no restart",
+  "settingsFontScalePreview": "Preview: offline, variables fillable",
+  "settingsFontScaleReset": "Reset",
+  "settingsFontScalePercent": "{percent}%",
+  "@settingsFontScalePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "newsDetailLink": "View details",
+  "newsDetailOpen": "Open original",
+  "newsDetailNoLink": "No external link for this post",
+  "newsDetailNotFound": "This post no longer exists"
 }

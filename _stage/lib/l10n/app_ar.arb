@@ -26,5 +26,21 @@
   "commonRetry": "إعادة المحاولة",
   "commonDone": "تم",
   "stateErrorTitle": "حدث خطأ ما",
-  "stateEmpty": "لا يوجد شيء هنا بعد"
+  "stateEmpty": "لا يوجد شيء هنا بعد",
+  "settingsFontScale": "حجم الخط",
+  "settingsFontScaleHint": "يكبّر النص بالكامل فورًا دون إعادة تشغيل",
+  "settingsFontScalePreview": "معاينة: قراءة دون اتصال · متغيّرات قابلة للتعبئة",
+  "settingsFontScaleReset": "استعادة الافتراضي",
+  "settingsFontScalePercent": "{percent}%",
+  "@settingsFontScalePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "newsDetailLink": "عرض التفاصيل",
+  "newsDetailOpen": "فتح الأصل",
+  "newsDetailNoLink": "لا يوجد رابط خارجي لهذا المنشور",
+  "newsDetailNotFound": "هذا المنشور لم يعد موجودًا"
 }

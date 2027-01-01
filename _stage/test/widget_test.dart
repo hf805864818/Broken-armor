@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:prompt_vault/app.dart';
 import 'package:prompt_vault/core/l10n/locale_controller.dart';
 import 'package:prompt_vault/core/theme/app_theme.dart';
+import 'package:prompt_vault/core/theme/font_scale_controller.dart';
 import 'package:prompt_vault/core/theme/theme_controller.dart';
 import 'package:prompt_vault/core/util/diff.dart';
 import 'package:prompt_vault/data/models.dart';
@@ -25,26 +26,30 @@ Widget _settingsHarness({
   required LocaleController locale,
   required ThemeController theme,
   required PromptRepository repo,
+  FontScaleController? fontScale,
 }) {
   return LocaleScope(
     controller: locale,
     child: ThemeScope(
       controller: theme,
-      child: RepoScope(
-        repo: repo,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
-          locale: locale.locale,
-          supportedLocales: kSupportedLocales,
-          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-            AppL10n.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-          ],
-          home: const Scaffold(body: SettingsPage()),
+      child: FontScaleScope(
+        controller: fontScale ?? FontScaleController(null),
+        child: RepoScope(
+          repo: repo,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            locale: locale.locale,
+            supportedLocales: kSupportedLocales,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppL10n.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+            ],
+            home: const Scaffold(body: SettingsPage()),
+          ),
         ),
       ),
     ),
@@ -168,6 +173,9 @@ void main() {
           prefs.getString(LocaleController.prefsKey),
         ),
         themeController: ThemeController(prefs),
+        fontScaleController: FontScaleController(
+          prefs.getDouble(FontScaleController.prefsKey),
+        ),
         repository: PromptRepository(),
       ),
     );
@@ -247,6 +255,9 @@ void main() {
         prefs: prefs,
         localeController: locale,
         themeController: theme,
+        fontScaleController: FontScaleController(
+          prefs.getDouble(FontScaleController.prefsKey),
+        ),
         repository: PromptRepository(),
       ),
     );

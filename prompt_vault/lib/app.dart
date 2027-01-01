@@ -9,24 +9,27 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/l10n/locale_controller.dart';
 import 'core/router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/font_scale_controller.dart';
 import 'core/theme/theme_controller.dart';
 import 'data/repository.dart';
 import 'features/shell/root_shell.dart';
 import 'l10n/gen/app_localizations.dart';
 
-/// 应用根：三作用域（Locale / Theme / Repo）+ MaterialApp。
+/// 应用根：四作用域（Locale / Theme / FontScale / Repo）+ MaterialApp。
 class App extends StatefulWidget {
   const App({
     super.key,
     required this.prefs,
     required this.localeController,
     required this.themeController,
+    required this.fontScaleController,
     required this.repository,
   });
 
   final SharedPreferences prefs;
   final LocaleController localeController;
   final ThemeController themeController;
+  final FontScaleController fontScaleController;
   final PromptRepository repository;
 
   @override
@@ -38,11 +41,13 @@ class _AppState extends State<App> {
   void initState() {
     super.initState();
     widget.localeController.addListener(_persistLocale);
+    widget.fontScaleController.addListener(_persistFontScale);
   }
 
   @override
   void dispose() {
     widget.localeController.removeListener(_persistLocale);
+    widget.fontScaleController.removeListener(_persistFontScale);
     super.dispose();
   }
 
@@ -52,48 +57,68 @@ class _AppState extends State<App> {
     unawaited(widget.prefs.setString(LocaleController.prefsKey, tag));
   }
 
+  /// 字号写盘：同上，内存态优先。
+  void _persistFontScale() {
+    final double scale = widget.fontScaleController.scale;
+    unawaited(widget.prefs.setDouble(FontScaleController.prefsKey, scale));
+  }
+
   @override
   Widget build(BuildContext context) {
     return LocaleScope(
       controller: widget.localeController,
       child: ThemeScope(
         controller: widget.themeController,
-        child: RepoScope(
-          repo: widget.repository,
-          child: Builder(
-            builder: (BuildContext ctx) {
-              final LocaleController locale = LocaleScope.of(ctx);
-              final ThemeController theme = ThemeScope.of(ctx);
-              return MaterialApp(
-                title: 'Prompt Vault',
-                debugShowCheckedModeBanner: false,
-                theme: AppTheme.light(),
-                darkTheme: AppTheme.dark(),
-                themeMode: theme.mode,
-                locale: locale.locale,
-                supportedLocales: kSupportedLocales,
-                // 不用 AppL10n.localizationsDelegates：生成文件引用
-                // flutter_localizations 的 GlobalMaterialLocalizations，
-                // 与 material_ui / cupertino_ui 的类型不是同一套。
-                localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-                  AppL10n.delegate,
-                  GlobalMaterialLocalizations.delegate,
-                  GlobalCupertinoLocalizations.delegate,
-                  GlobalWidgetsLocalizations.delegate,
-                ],
-                localeListResolutionCallback: (
-                  List<Locale>? locales,
-                  Iterable<Locale> supported,
-                ) {
-                  if (locales == null || locales.isEmpty) {
-                    return supported.first;
-                  }
-                  return resolveLocale(locales.first);
-                },
-                onGenerateRoute: AppRouter.onGenerateRoute,
-                home: const RootShell(),
-              );
-            },
+        child: FontScaleScope(
+          controller: widget.fontScaleController,
+          child: RepoScope(
+            repo: widget.repository,
+            child: Builder(
+              builder: (BuildContext ctx) {
+                final LocaleController locale = LocaleScope.of(ctx);
+                final ThemeController theme = ThemeScope.of(ctx);
+                return MaterialApp(
+                  title: 'Prompt Vault',
+                  debugShowCheckedModeBanner: false,
+                  theme: AppTheme.light(),
+                  darkTheme: AppTheme.dark(),
+                  themeMode: theme.mode,
+                  // 全站字号：只换 textScaler，不动任何布局参数。
+                  builder: (BuildContext bctx, Widget? child) {
+                    final FontScaleController fsc = FontScaleScope.of(bctx);
+                    return MediaQuery(
+                      data: MediaQuery.of(bctx).copyWith(
+                        textScaler: TextScaler.linear(fsc.scale),
+                      ),
+                      child: child ?? const SizedBox.shrink(),
+                    );
+                  },
+                  locale: locale.locale,
+                  supportedLocales: kSupportedLocales,
+                  // 不用 AppL10n.localizationsDelegates：生成文件引用
+                  // flutter_localizations 的 GlobalMaterialLocalizations，
+                  // 与 material_ui / cupertino_ui 的类型不是同一套。
+                  localizationsDelegates:
+                      const <LocalizationsDelegate<dynamic>>[
+                    AppL10n.delegate,
+                    GlobalMaterialLocalizations.delegate,
+                    GlobalCupertinoLocalizations.delegate,
+                    GlobalWidgetsLocalizations.delegate,
+                  ],
+                  localeListResolutionCallback: (
+                    List<Locale>? locales,
+                    Iterable<Locale> supported,
+                  ) {
+                    if (locales == null || locales.isEmpty) {
+                      return supported.first;
+                    }
+                    return resolveLocale(locales.first);
+                  },
+                  onGenerateRoute: AppRouter.onGenerateRoute,
+                  home: const RootShell(),
+                );
+              },
+            ),
           ),
         ),
       ),

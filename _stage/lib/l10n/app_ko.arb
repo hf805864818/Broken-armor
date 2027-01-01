@@ -26,5 +26,21 @@
   "commonRetry": "다시 시도",
   "commonDone": "완료",
   "stateErrorTitle": "문제가 발생했습니다",
-  "stateEmpty": "아직 내용이 없습니다"
+  "stateEmpty": "아직 내용이 없습니다",
+  "settingsFontScale": "글자 크기",
+  "settingsFontScaleHint": "화면 전체 텍스트가 즉시 조정됩니다. 재시작 불필요",
+  "settingsFontScalePreview": "미리보기: 오프라인 열람 · 변수 입력 가능",
+  "settingsFontScaleReset": "기본값으로",
+  "settingsFontScalePercent": "{percent}%",
+  "@settingsFontScalePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "newsDetailLink": "자세히 보기",
+  "newsDetailOpen": "원문 열기",
+  "newsDetailNoLink": "이 소식에는 외부 링크가 없습니다",
+  "newsDetailNotFound": "이 소식은 더 이상 존재하지 않습니다"
 }

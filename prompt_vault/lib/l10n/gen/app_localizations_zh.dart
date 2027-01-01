@@ -261,6 +261,35 @@ class AppL10nZh extends AppL10n {
 
   @override
   String get stateEmpty => '这里还没有内容';
+
+  @override
+  String get settingsFontScale => '字体大小';
+
+  @override
+  String get settingsFontScaleHint => '全站文字即时缩放，无需重启';
+
+  @override
+  String get settingsFontScalePreview => '预览：离线可读 · 变量可填';
+
+  @override
+  String get settingsFontScaleReset => '恢复默认';
+
+  @override
+  String settingsFontScalePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get newsDetailLink => '查看详情';
+
+  @override
+  String get newsDetailOpen => '打开原文';
+
+  @override
+  String get newsDetailNoLink => '本条动态没有外链';
+
+  @override
+  String get newsDetailNotFound => '这条动态已不存在';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -520,6 +549,35 @@ class AppL10nZhHans extends AppL10nZh {
 
   @override
   String get stateEmpty => '这里还没有内容';
+
+  @override
+  String get settingsFontScale => '字体大小';
+
+  @override
+  String get settingsFontScaleHint => '全站文字即时缩放，无需重启';
+
+  @override
+  String get settingsFontScalePreview => '预览：离线可读 · 变量可填';
+
+  @override
+  String get settingsFontScaleReset => '恢复默认';
+
+  @override
+  String settingsFontScalePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get newsDetailLink => '查看详情';
+
+  @override
+  String get newsDetailOpen => '打开原文';
+
+  @override
+  String get newsDetailNoLink => '本条动态没有外链';
+
+  @override
+  String get newsDetailNotFound => '这条动态已不存在';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -609,4 +667,33 @@ class AppL10nZhHant extends AppL10nZh {
 
   @override
   String get stateEmpty => '這裡還沒有內容';
+
+  @override
+  String get settingsFontScale => '字級大小';
+
+  @override
+  String get settingsFontScaleHint => '全站文字即時縮放，無需重新啟動';
+
+  @override
+  String get settingsFontScalePreview => '預覽：離線可讀 · 變數可填';
+
+  @override
+  String get settingsFontScaleReset => '恢復預設';
+
+  @override
+  String settingsFontScalePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get newsDetailLink => '查看詳情';
+
+  @override
+  String get newsDetailOpen => '開啟原文';
+
+  @override
+  String get newsDetailNoLink => '本則動態沒有外部連結';
+
+  @override
+  String get newsDetailNotFound => '這則動態已不存在';
 }

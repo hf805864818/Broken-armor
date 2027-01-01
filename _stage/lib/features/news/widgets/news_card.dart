@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/router.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/theme/typography.dart';
 import '../../../core/util/design_scale.dart';
@@ -53,7 +54,7 @@ class NewsCard extends StatelessWidget {
       child: GlassCard(
         radius: R.card * s,
         padding: EdgeInsets.all(20 * s),
-        onTap: () => openNewsUrl(item.url),
+        onTap: () => Navigator.of(context).pushNamed(AppRouter.newsItem(item.id)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -117,7 +118,7 @@ class NewsCard extends StatelessWidget {
                   CommentPill(count: item.comments ?? 0),
                   SizedBox(width: 6 * s),
                 ],
-                Text(l.newsReadMore, style: AppType.note(s, accent)),
+                Text(l.newsDetailLink, style: AppType.note(s, accent)),
               ],
             ),
           ],

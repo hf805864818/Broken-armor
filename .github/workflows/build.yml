@@ -206,11 +206,113 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # ── 3b. 编译产物：未签名 IPA（必须在 macOS runner 上跑）────────────────
+  # 不签名：仓库里没有 Apple 开发者证书，产出物是 Payload/Runner.app 的 zip。
+  # 安装前由使用者自行重签：codesign --force --deep --sign - Payload/Runner.app
+  build-ipa:
+    name: build ipa
+    needs: [verify, bump]
+    if: >-
+      needs.verify.result == 'success' &&
+      (needs.bump.result == 'success' || needs.bump.result == 'skipped')
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: prompt_vault
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.bump.outputs.tag || github.sha }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: flutter --version
+        run: flutter --version
+
+      - name: pub get (镜像优先，失败回退 pub.dev)
+        env:
+          PUB_HOSTED_URL: "https://pub.flutter-io.cn"
+        run: |
+          set -uo pipefail
+          if flutter pub get; then
+            echo "依赖解析：pub.flutter-io.cn"
+          else
+            echo "::warning::pub.flutter-io.cn 解析失败，回退 pub.dev 并重建 lockfile"
+            rm -f pubspec.lock
+            PUB_HOSTED_URL=https://pub.dev flutter pub get
+          fi
+
+      - name: resolve version
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          NAME="${{ needs.bump.outputs.version }}"
+          BUILD="${{ needs.bump.outputs.build }}"
+          if [ -z "$NAME" ] || [ -z "$BUILD" ]; then
+            RAW=$(awk '/^version:/{print $2; exit}' pubspec.yaml)
+            NAME=${RAW%%+*}
+            BUILD=${RAW##*+}
+          fi
+          {
+            echo "name=${NAME}"
+            echo "build=${BUILD}"
+          } >> "$GITHUB_OUTPUT"
+          echo "构建版本：${NAME}+${BUILD}"
+
+      - name: pod repo (CDN trunk，失败不阻断)
+        run: |
+          set -uo pipefail
+          pod repo add trunk https://cdn.cocoapods.org/ 2>/dev/null || true
+          pod --version || true
+
+      - name: build ios (no codesign)
+        run: |
+          set -euo pipefail
+          # 3.50 默认 SwiftPM 装插件，url_launcher 走 CocoaPods 更稳，显式关掉。
+          flutter config --no-enable-swift-package-manager || true
+          flutter build ios --release --no-codesign \
+            --build-name="${{ steps.ver.outputs.name }}" \
+            --build-number="${{ steps.ver.outputs.build }}"
+
+      - name: package ipa
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${{ steps.ver.outputs.name }}+${{ steps.ver.outputs.build }}"
+          DIST="$(cd .. && pwd)/dist"
+          mkdir -p "$DIST"
+          APP="build/ios/iphoneos/Runner.app"
+          test -d "$APP"
+          rm -rf build/ios/ipa_stage
+          mkdir -p build/ios/ipa_stage/Payload
+          cp -R "$APP" build/ios/ipa_stage/Payload/
+          # ditto 保留符号链接与扩展属性，zip 手工打包容易丢 resource fork。
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/ios/ipa_stage/Payload "$DIST/prompt-vault-${VER}.ipa"
+          ls -l "$DIST"
+          unzip -l "$DIST/prompt-vault-${VER}.ipa" | head -20
+
+      - name: upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: prompt-vault-ios-${{ steps.ver.outputs.name }}+${{ steps.ver.outputs.build }}
+          path: dist/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+
   # ── 4. Release：把产物挂到本次 tag 上 ───────────────────────────────
   release:
     name: publish release
-    needs: [bump, build]
-    if: needs.bump.result == 'success' && needs.build.result == 'success'
+    needs: [bump, build, build-ipa]
+    if: >-
+      needs.bump.result == 'success' &&
+      needs.build.result == 'success' &&
+      needs.build-ipa.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -228,6 +330,8 @@ jobs:
           body: |
             Prompt Vault ${{ needs.bump.outputs.version }} (build ${{ needs.bump.outputs.build }})
 
-            - 自动构建，产物：`*.apk`（安装包）、`*.aab`（商店包）
+            - 自动构建，产物：`*.apk`（安装包）、`*.aab`（商店包）、`*.ipa`（iOS 未签名包）
+            - `*.ipa` 没有 Apple 证书签名，装真机前先自签：
+              `unzip prompt-vault-*.ipa && codesign --force --deep --sign - Payload/Runner.app`
             - 版本号由 `prompt_vault/pubspec.yaml` 的 `version:` 行自增而来
             - 语料：184 条离线提示词快照，零网络依赖

@@ -111,5 +111,21 @@
   "commonRetry": "重试",
   "commonDone": "完成",
   "stateErrorTitle": "出错了",
-  "stateEmpty": "这里还没有内容"
+  "stateEmpty": "这里还没有内容",
+  "settingsFontScale": "字体大小",
+  "settingsFontScaleHint": "全站文字即时缩放，无需重启",
+  "settingsFontScalePreview": "预览：离线可读 · 变量可填",
+  "settingsFontScaleReset": "恢复默认",
+  "settingsFontScalePercent": "{percent}%",
+  "@settingsFontScalePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "newsDetailLink": "查看详情",
+  "newsDetailOpen": "打开原文",
+  "newsDetailNoLink": "本条动态没有外链",
+  "newsDetailNotFound": "这条动态已不存在"
 }

@@ -66,5 +66,12 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- 正文里的裸链接走外部浏览器：iOS 9+ 要求把 scheme 写进白名单，
+	     否则 canLaunchUrl 一律返回 false，只有 http/https 被显式声明。 -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>http</string>
+		<string>https</string>
+	</array>
 </dict>
 </plist>

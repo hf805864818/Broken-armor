@@ -603,6 +603,60 @@ abstract class AppL10n {
   /// In zh_Hans, this message translates to:
   /// **'这里还没有内容'**
   String get stateEmpty;
+
+  /// No description provided for @settingsFontScale.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'字体大小'**
+  String get settingsFontScale;
+
+  /// No description provided for @settingsFontScaleHint.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'全站文字即时缩放，无需重启'**
+  String get settingsFontScaleHint;
+
+  /// No description provided for @settingsFontScalePreview.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'预览：离线可读 · 变量可填'**
+  String get settingsFontScalePreview;
+
+  /// No description provided for @settingsFontScaleReset.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'恢复默认'**
+  String get settingsFontScaleReset;
+
+  /// No description provided for @settingsFontScalePercent.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'{percent}%'**
+  String settingsFontScalePercent(int percent);
+
+  /// No description provided for @newsDetailLink.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'查看详情'**
+  String get newsDetailLink;
+
+  /// No description provided for @newsDetailOpen.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'打开原文'**
+  String get newsDetailOpen;
+
+  /// No description provided for @newsDetailNoLink.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'本条动态没有外链'**
+  String get newsDetailNoLink;
+
+  /// No description provided for @newsDetailNotFound.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'这条动态已不存在'**
+  String get newsDetailNotFound;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

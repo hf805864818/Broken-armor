@@ -381,6 +381,19 @@ const List<NewsItem> seedNews = <NewsItem>[
     tags: <String>['更新', 'v1.3.0'],
     pinned: true,
     timeAgo: '18 分钟前',
+    body: '''Prompt Vault v1.3.0 已发布，这一版把「离线可读」做到底。
+
+# 本次更新
+- 12 种界面语言即时切换，语料正文保持原文
+- 离线全文检索（FTS5）：184 条语料 18 ms 内出结果
+- 交流群与应用内入口统一，全部本地操作
+- 深浅双主题逐屏对齐，字号与行高各自独立保存
+
+# 升级方式
+应用内检查更新，或直接打开 https://t.me/Aivbox 查看置顶说明。
+
+完整更新日志与 SHA256 校验和见 https://t.me/Aivbox 。
+''',
   ),
   NewsItem(
     id: 'n2',
@@ -390,6 +403,18 @@ const List<NewsItem> seedNews = <NewsItem>[
     url: 'https://github.com/vbox-Ai/Broken-armor/releases',
     tags: <String>['Release'],
     timeAgo: '1 小时前',
+    body: '''v1.3.0 的构建产物已上传，三平台统一版本号 1.3.0+45。
+
+# 产物清单
+- Android：APK 直装包 + AAB 商店包
+- 桌面端：macOS / Windows / Linux 归档
+- 每个文件附 SHA256，写在 Release 说明里
+
+# 下载
+https://github.com/vbox-Ai/Broken-armor/releases
+
+镜像同步偶尔延迟，刷新页面或换线路重试即可。
+''',
   ),
   NewsItem(
     id: 'n3',
@@ -400,6 +425,19 @@ const List<NewsItem> seedNews = <NewsItem>[
     comments: 84,
     tags: <String>['Show HN'],
     timeAgo: '3 小时前',
+    body: '''作者把一个 1.3 MB 的 prompt 语料库塞进单文件阅读器，断网也能全文检索。
+
+# 为什么值得看
+- 零网络请求，启动不等待任何接口
+- 变量填充在本地完成，输入不上传
+- 版本对比直接跑在客户端，带 diff
+- 手机上查询中位数 18 ms，冷启动 240 ms
+
+# 评论区在争什么
+一半人在问语料怎么版本化，另一半人在问移动端 SQLite 的写放大。
+
+原帖：https://news.ycombinator.com/
+''',
   ),
   NewsItem(
     id: 'n4',
@@ -410,6 +448,17 @@ const List<NewsItem> seedNews = <NewsItem>[
     comments: 37,
     tags: <String>['讨论'],
     timeAgo: '5 小时前',
+    body: '''楼主提问：prompt 要不要像代码一样打语义化版本、写 changelog、维护回归集？
+
+高赞回答认为至少要做三件事：
+- 每次改动留 diff，而不是整篇覆盖后只写「优化」
+- 变量改名必须进变更记录，否则下游全炸
+- 回归集覆盖「模型答偏」的边界样例，而不是只留成功样例
+
+反方观点：语料更新太频繁，版本号的维护成本高于收益，建议只锁发布日期。
+
+原帖：https://www.reddit.com/r/LocalLLaMA/
+''',
   ),
   NewsItem(
     id: 'n5',
@@ -419,6 +468,15 @@ const List<NewsItem> seedNews = <NewsItem>[
     tags: <String>['公告'],
     unread: false,
     timeAgo: '昨天',
+    body: '''原频道即日起停止更新，全部内容迁移至新频道。
+
+# 迁移说明
+- 历史消息保留在原频道，不再回复
+- 版本公告、构建产物地址只在新频道发布
+- 交流群入口不变，见应用内「社区与关于」
+
+新频道：https://t.me/Aivbox
+''',
   ),
   NewsItem(
     id: 'n6',
@@ -430,6 +488,18 @@ const List<NewsItem> seedNews = <NewsItem>[
     tags: <String>['工程'],
     unread: false,
     timeAgo: '昨天',
+    body: '''实测数据：184 篇 markdown 压成 1.3 MB，建索引 40 ms，查询中位数 18 ms。
+
+# 做法
+- 先分块再入库，chunk 边界按标题切，不按字数硬切
+- 中文走 unicode61 分词，英文保留原词 + 前缀索引
+- 索引随语料一起打包，首启不写盘、不扫全表
+
+# 坑
+`snippet()` 默认给的是 byte 偏移，中文要按字符重新映射，否则高亮错位。
+
+参考：https://www.sqlite.org/fts5.html
+''',
   ),
 ];
 

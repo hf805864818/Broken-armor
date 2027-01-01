@@ -26,5 +26,21 @@
   "commonRetry": "Réessayer",
   "commonDone": "Terminé",
   "stateErrorTitle": "Une erreur est survenue",
-  "stateEmpty": "Rien ici pour le moment"
+  "stateEmpty": "Rien ici pour le moment",
+  "settingsFontScale": "Taille du texte",
+  "settingsFontScaleHint": "Ajuste tout le texte immédiatement, sans redémarrage",
+  "settingsFontScalePreview": "Aperçu : hors ligne, variables à remplir",
+  "settingsFontScaleReset": "Rétablir",
+  "settingsFontScalePercent": "{percent}%",
+  "@settingsFontScalePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "newsDetailLink": "Voir les détails",
+  "newsDetailOpen": "Ouvrir l’original",
+  "newsDetailNoLink": "Aucun lien externe pour cette publication",
+  "newsDetailNotFound": "Cette publication n’existe plus"
 }

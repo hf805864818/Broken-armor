@@ -261,4 +261,33 @@ class AppL10nKo extends AppL10n {
 
   @override
   String get stateEmpty => '아직 내용이 없습니다';
+
+  @override
+  String get settingsFontScale => '글자 크기';
+
+  @override
+  String get settingsFontScaleHint => '화면 전체 텍스트가 즉시 조정됩니다. 재시작 불필요';
+
+  @override
+  String get settingsFontScalePreview => '미리보기: 오프라인 열람 · 변수 입력 가능';
+
+  @override
+  String get settingsFontScaleReset => '기본값으로';
+
+  @override
+  String settingsFontScalePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get newsDetailLink => '자세히 보기';
+
+  @override
+  String get newsDetailOpen => '원문 열기';
+
+  @override
+  String get newsDetailNoLink => '이 소식에는 외부 링크가 없습니다';
+
+  @override
+  String get newsDetailNotFound => '이 소식은 더 이상 존재하지 않습니다';
 }

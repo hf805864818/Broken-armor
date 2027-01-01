@@ -262,4 +262,35 @@ class AppL10nFr extends AppL10n {
 
   @override
   String get stateEmpty => 'Rien ici pour le moment';
+
+  @override
+  String get settingsFontScale => 'Taille du texte';
+
+  @override
+  String get settingsFontScaleHint =>
+      'Ajuste tout le texte immédiatement, sans redémarrage';
+
+  @override
+  String get settingsFontScalePreview =>
+      'Aperçu : hors ligne, variables à remplir';
+
+  @override
+  String get settingsFontScaleReset => 'Rétablir';
+
+  @override
+  String settingsFontScalePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get newsDetailLink => 'Voir les détails';
+
+  @override
+  String get newsDetailOpen => 'Ouvrir l’original';
+
+  @override
+  String get newsDetailNoLink => 'Aucun lien externe pour cette publication';
+
+  @override
+  String get newsDetailNotFound => 'Cette publication n’existe plus';
 }

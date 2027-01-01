@@ -125,6 +125,7 @@ class NewsItem {
     required this.title,
     required this.summary,
     this.url = '',
+    this.body = '',
     this.score,
     this.comments,
     this.tags = const <String>[],
@@ -138,6 +139,8 @@ class NewsItem {
   final String title;
   final String summary;
   final String url;
+  /// 详情页正文（`#` 标题 / `-` 列表 / ``` 代码块 / 裸 URL 可点）。
+  final String body;
   final int? score;
   final int? comments;
   final List<String> tags;

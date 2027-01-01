@@ -262,4 +262,35 @@ class AppL10nRu extends AppL10n {
 
   @override
   String get stateEmpty => 'Здесь пока ничего нет';
+
+  @override
+  String get settingsFontScale => 'Размер шрифта';
+
+  @override
+  String get settingsFontScaleHint =>
+      'Мгновенно масштабирует весь текст без перезапуска';
+
+  @override
+  String get settingsFontScalePreview =>
+      'Предпросмотр: офлайн, переменные заполняемы';
+
+  @override
+  String get settingsFontScaleReset => 'Сбросить';
+
+  @override
+  String settingsFontScalePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get newsDetailLink => 'Подробнее';
+
+  @override
+  String get newsDetailOpen => 'Открыть оригинал';
+
+  @override
+  String get newsDetailNoLink => 'У этой записи нет внешней ссылки';
+
+  @override
+  String get newsDetailNotFound => 'Эта запись больше не существует';
 }

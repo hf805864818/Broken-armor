@@ -199,3 +199,74 @@ Release 页：<https://github.com/vbox-Ai/Broken-armor/releases/tag/v1.3.0%2B43>
 两个版本 Release 资产一致：`*.apk` 50.09 MB、`*.aab` 49.75 MB。
 
 > 说明：本文档自身每次改动也会走同一条链路（verify → bump → build → release），所以文档里写死的版本号会比线上最新 Release 落后一轮，**以 Release 页与 `pubspec.yaml` 的 `version:` 行为准**。
+
+## 十二、iOS 产物：`build-ipa` job（macos runner，未签名 IPA）
+
+### 为什么单独一个 job
+
+Flutter 编 iOS 必须跑在 macOS 上（Xcode 工具链 + CocoaPods），`ubuntu-latest` 编不出来。所以 `.github/workflows/build.yml` 里 APK/AAB 与 IPA **分成两个 job**：
+
+| job | runner | 产物 | 依赖 |
+|---|---|---|---|
+| `build` | `ubuntu-latest` | `*.apk` / `*.aab` | `verify` + `bump` |
+| `build-ipa` | `macos-latest` | `*.ipa`（未签名） | `verify` + `bump` |
+| `release` | `ubuntu-latest` | 三件一起挂 tag | `build` **且** `build-ipa` 都 success |
+
+两个 build job 的条件表达式完全一致（`needs.verify.result == 'success'` 且 bump 为 success 或 skipped），所以 PR 与手动触发时两个都会编，只是不出 Release。
+
+### `build-ipa` 步骤
+
+1. `actions/checkout@v4`，`ref: ${{ needs.bump.outputs.tag || github.sha }}`——bump 产出 tag 后按 tag 编，保证代码与版本号同源。
+2. `subosito/flutter-action@v2`，版本取顶层 `env.FLUTTER_VERSION`（3.50.4），开 cache。
+3. `pub get`：先 `PUB_HOSTED_URL=https://pub.flutter-io.cn`，失败回退 pub.dev 并重建 lockfile（与 ubuntu job 同一段脚本）。
+4. `resolve version`：优先用 bump 的输出，缺失时从 `pubspec.yaml` 的 `version:` 行解析 `name+build`。
+5. `pod repo`：`pod repo add trunk https://cdn.cocoapods.org/`，失败不阻断（runner 镜像通常已预置 trunk）。
+6. `flutter config --no-enable-swift-package-manager` + `flutter build ios --release --no-codesign --build-name=… --build-number=…`。
+   - 关 SwiftPM 是因为 `url_launcher` 的 iOS 端走 CocoaPods，混用两套依赖管理容易在 CI 上解析失败。
+   - `--no-codesign`：仓库没有 Apple 开发者证书，编出未签名的 `Runner.app` 就停手。
+7. 打包：把 `build/ios/iphoneos/Runner.app` 拷进 `Payload/`，`ditto -c -k --sequesterRsrc --keepParent Payload xxx.ipa`。
+   - 用 `ditto` 而不是 `zip`：`zip` 会丢符号链接与扩展属性，打出来的 ipa 装不上。
+8. `upload-artifact`，artifact 名 `prompt-vault-ios-<name>+<build>`，路径 `dist/*.ipa`。
+
+### 安装：未签名 IPA 需要自己重签
+
+GitHub 上没有证书，产物是**未签名** ipa。真机安装前要么自签，要么用已有账号重签：
+
+```bash
+unzip prompt-vault-1.3.0+46.ipa -d out
+# 自签（越狱机 / 已信任的开发者环境）
+codesign --force --deep --sign - out/Payload/Runner.app
+# 或者重签成自己的描述文件
+codesign --force --deep --sign "Apple Development: you@example.com (XXXXXXXXXX)" \
+         --entitlements out/Payload/Runner.app/embedded.mobileprovision \
+         out/Payload/Runner.app
+cd out && zip -qry ../resigned.ipa Payload
+```
+
+`--build-number` 传的是 pubspec 的自增 build 号，iOS 侧对应 `CFBundleVersion`，同一 iPad/iPhone 上重复安装必须递增，这也是让 bump 先跑的原因。
+
+### 正式签名（未接，方案留档）
+
+接 Apple 账号要四个 Secrets，`build-ipa` 里去掉 `--no-codesign` 后加一段 `apple-actions/import-codesign-certs` + `xcodebuild -exportArchive`：
+
+| Secret | 内容 |
+|---|---|
+| `IOS_CERT_P12_BASE64` | `.p12` 分发证书的 base64 |
+| `IOS_CERT_PASSWORD` | 上面 p12 的密码 |
+| `IOS_PROVISIONING_PROFILE_BASE64` | `.mobileprovision` 的 base64 |
+| `IOS_TEAM_ID` | 10 位 Team ID |
+
+导出走 `ios/ExportOptions.plist`（`method` 取 `app-store` / `ad-hoc` / `development`）。未接之前，`release` 只挂未签名 ipa，Release 说明里也写明了要先重签。
+
+### 平台侧的两个清单改动（配合正文链接）
+
+正文里的裸链接要交给系统浏览器打开，两个平台都得显式声明可查询的 scheme，否则 `canLaunchUrl` 恒 `false`、点不动：
+
+| 文件 | 改动 |
+|---|---|
+| `prompt_vault/ios/Runner/Info.plist` | 新增 `LSApplicationQueriesSchemes` = `http`、`https`（iOS 9+ 要求） |
+| `prompt_vault/android/app/src/main/AndroidManifest.xml` | `<queries>` 内追加两组 `intent`（`ACTION_VIEW` + `scheme=https` / `scheme=http`，Android 11+ 包可见性） |
+
+### 本地不具备的验证
+
+本机没有 macOS、没有 Xcode、没有 Android SDK，所以 `build-ipa` 只能**在 CI 上验证**。本地已验证的部分：`flutter analyze --fatal-infos` 零问题、`flutter test` 27 例全绿、`_stage` 五道 Python 门禁 CLEAN。iOS 编译结论以 Actions run 日志为准。

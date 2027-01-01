@@ -1,5 +1,4 @@
 {
-  "@@locale": "zh-Hant",
   "appTitle": "提示詞庫",
   "navHome": "首頁",
   "navNews": "動態",
@@ -27,5 +26,21 @@
   "commonRetry": "重試",
   "commonDone": "完成",
   "stateErrorTitle": "出錯了",
-  "stateEmpty": "這裡還沒有內容"
+  "stateEmpty": "這裡還沒有內容",
+  "settingsFontScale": "字級大小",
+  "settingsFontScaleHint": "全站文字即時縮放，無需重新啟動",
+  "settingsFontScalePreview": "預覽：離線可讀 · 變數可填",
+  "settingsFontScaleReset": "恢復預設",
+  "settingsFontScalePercent": "{percent}%",
+  "@settingsFontScalePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "newsDetailLink": "查看詳情",
+  "newsDetailOpen": "開啟原文",
+  "newsDetailNoLink": "本則動態沒有外部連結",
+  "newsDetailNotFound": "這則動態已不存在"
 }

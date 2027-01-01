@@ -261,4 +261,33 @@ class AppL10nJa extends AppL10n {
 
   @override
   String get stateEmpty => 'まだ何もありません';
+
+  @override
+  String get settingsFontScale => '文字サイズ';
+
+  @override
+  String get settingsFontScaleHint => '全画面のテキストを即時に拡大・縮小します。再起動は不要です';
+
+  @override
+  String get settingsFontScalePreview => 'プレビュー：オフラインで閲覧可・変数入力可';
+
+  @override
+  String get settingsFontScaleReset => '既定値に戻す';
+
+  @override
+  String settingsFontScalePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get newsDetailLink => '詳細を見る';
+
+  @override
+  String get newsDetailOpen => '元の記事を開く';
+
+  @override
+  String get newsDetailNoLink => 'この投稿に外部リンクはありません';
+
+  @override
+  String get newsDetailNotFound => 'この投稿はもう存在しません';
 }

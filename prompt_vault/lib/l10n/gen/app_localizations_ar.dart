@@ -261,4 +261,35 @@ class AppL10nAr extends AppL10n {
 
   @override
   String get stateEmpty => 'لا يوجد شيء هنا بعد';
+
+  @override
+  String get settingsFontScale => 'حجم الخط';
+
+  @override
+  String get settingsFontScaleHint =>
+      'يكبّر النص بالكامل فورًا دون إعادة تشغيل';
+
+  @override
+  String get settingsFontScalePreview =>
+      'معاينة: قراءة دون اتصال · متغيّرات قابلة للتعبئة';
+
+  @override
+  String get settingsFontScaleReset => 'استعادة الافتراضي';
+
+  @override
+  String settingsFontScalePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get newsDetailLink => 'عرض التفاصيل';
+
+  @override
+  String get newsDetailOpen => 'فتح الأصل';
+
+  @override
+  String get newsDetailNoLink => 'لا يوجد رابط خارجي لهذا المنشور';
+
+  @override
+  String get newsDetailNotFound => 'هذا المنشور لم يعد موجودًا';
 }
