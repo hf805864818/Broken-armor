@@ -198,6 +198,37 @@ Release 页：<https://github.com/vbox-Ai/Broken-armor/releases/tag/v1.3.0%2B43>
 
 两个版本 Release 资产一致：`*.apk` 50.09 MB、`*.aab` 49.75 MB。
 
+### 第 4 次：v1.4 首跑（三产物齐发，`build-ipa` 一次通过）
+
+| 项 | 值 |
+|---|---|
+| run | [53098114524](https://github.com/vbox-Ai/Broken-armor/actions/runs/53098114524) |
+| 提交 | `a3939ee`（v1.4 功能 + CI 改造 + 文档，**不带** `[skip ci]`） |
+| 结果 | verify / bump / **build-ipa** / build / release **全部 success** |
+| 耗时 | 06:03:53 → 06:10:39，**6 分 46 秒**（406 s） |
+
+各 job 时长：
+
+| job | 区间 | 用时 |
+|---|---|---|
+| analyze + test | 06:03:56 → 06:05:00 | 64 s |
+| bump version | 06:05:02 → 06:05:09 | 7 s |
+| build ipa（macos-latest） | 06:05:11 → 06:10:07 | **4 分 56 秒** |
+| build apk（ubuntu-latest） | 06:05:12 → 06:10:13 | 5 分 01 秒 |
+| publish release | 06:10:15 → 06:10:39 | 24 s |
+
+自增结果：`1.3.0+45` → **`1.3.0+46`**，tag `v1.3.0+46` 指向 `ebef657`（`chore(release): v1.3.0+46 [skip ci]`），未递归触发新 run。
+
+Release [v1.3.0+46](https://github.com/vbox-Ai/Broken-armor/releases/tag/v1.3.0%2B46) 资产（三件齐）：
+
+| 资产 | 大小 |
+|---|---|
+| `prompt-vault-1.3.0+46.apk` | 50.48 MB |
+| `prompt-vault-1.3.0+46.aab` | 50.08 MB |
+| `prompt-vault-1.3.0+46.ipa` | **7.68 MB**（未签名，Payload 结构） |
+
+`build-ipa` 没有走任何备选分支就通过了：`pod repo add trunk` 与 `--no-enable-swift-package-manager` 都按写好的形态跑通，`ditto` 打包后 `unzip -l` 校验 `Payload/Runner.app` 存在。这段时间（约 5 分钟）是 macOS runner 排队 + Xcode 首次编译 Flutter 引擎产物的正常量级，比 ubuntu 的 APK 只多几秒。
+
 > 说明：本文档自身每次改动也会走同一条链路（verify → bump → build → release），所以文档里写死的版本号会比线上最新 Release 落后一轮，**以 Release 页与 `pubspec.yaml` 的 `version:` 行为准**。
 
 ## 十二、iOS 产物：`build-ipa` job（macos runner，未签名 IPA）
