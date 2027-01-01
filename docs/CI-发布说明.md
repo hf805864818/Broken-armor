@@ -298,6 +298,39 @@ Release [v1.3.0+48](https://github.com/vbox-Ai/Broken-armor/releases/tag/v1.3.0%
 
 代价是语料一次从 154 条涨到 **1840 条 / 9.5 MB**，加载路径因此重做，见 §13.4。
 
+### 第 6 次：语料分批并发读落地（1840 条第一次进包）
+
+push 事件这次正常生成了流水线（上一次的空提交是偶发，不是常态）。
+
+| 项 | 值 |
+|---|---|
+| run | [53113288865](https://github.com/vbox-Ai/Broken-armor/actions/runs/53113288865)（`event=push`，head `f560b05`） |
+| 结果 | analyze / bump / build apk / build ipa / publish release **全部 success** |
+| 耗时 | 08:29:39 → 08:36:52，**7 分 13 秒**（433 s） |
+| 自增 | `1.3.0+48` → **`1.3.0+49`**，tag 指向 `59f7eab` |
+
+各 job 用时（与第 5 次对比）：
+
+| job | 第 6 次 | 第 5 次 | 变化 |
+|---|---|---|---|
+| analyze + test | 61 s | 54 s | +7 s（多一条 200 条规模用例） |
+| bump version | 7 s | 8 s | — |
+| build apk | **5 分 30 秒** | 4 分 58 秒 | +32 s（assets 多 9.5 MB 要打包压缩） |
+| build ipa | **3 分 54 秒** | 3 分 18 秒 | +36 s（同上） |
+| publish release | 26 s | 23 s | — |
+
+Release [v1.3.0+49](https://github.com/vbox-Ai/Broken-armor/releases/tag/v1.3.0%2B49) 资产：
+
+| 资产 | +49 | +48 | 增量 |
+|---|---|---|---|
+| `.apk` | **55.70 MB** | 51.67 MB | +4.03 MB |
+| `.aab` | **55.40 MB** | 51.15 MB | +4.25 MB |
+| `.ipa` | **12.26 MB** | 7.87 MB | +4.39 MB |
+
+9.5 MB 语料只让 APK 涨 4.03 MB —— 因为 `.md` 是纯文本，zip 压缩后约剩四成；
+`.ipa` 涨 4.39 MB 也同理（iOS 包同样是 zip，只是可压缩率略低）。
+结论：**离线语料翻十倍，包体只涨 8%**，不需要为体积另做压缩层。
+
 ## 十二、iOS 产物：`build-ipa` job（macos runner，未签名 IPA）
 
 ### 为什么单独一个 job
@@ -512,6 +545,6 @@ round-trip 变成 29 批，批内并发、批间串行 —— 批大小取 64 �
 断言第 63/64 条在批边界处不串位、末尾仍是 `slug-199`）；原有断言只依赖 2 条假数据与
 `'1.4 MB'` 字面量，**不读真实 assets、不硬编码条数**，所以语料翻十倍不影响测试。
 
-> 体积影响：`assets/corpus` 9.5 MB 原样进包，下一版 APK 预计从 51.7 MB 涨到约 60 MB。
-> 这是"离线可用 + 全文可检索"的直接代价，暂不引 zip 压缩资源（Flutter 的
-> `flutter_assets` 已是未压缩打包，改需自建解压层，收益与风险都不划算）。
+> 体积影响（实测，见 §十一 第 6 次）：9.5 MB 语料只让 APK 从 51.67 MB 涨到 **55.70 MB**
+> （+4.03 MB），`.ipa` 从 7.87 MB 涨到 12.26 MB。因为 `.md` 是纯文本，APK/IPA 本身是 zip，
+> 压缩后约剩四成 —— **语料翻十倍，包体只涨 8%**，不需要为体积另做压缩层。
