@@ -38,13 +38,26 @@ bump 步骤：`NAME=${RAW%%+*}`、`BUILD=${RAW##*+}`、`BUILD=$((BUILD+1))`、`s
 
 artifact 名 `prompt-vault-<name>+<build>`，保留 30 天。
 
-## 四、环境变量（workflow 顶层 `env`）
+## 四、环境变量
 
-| 变量 | 值 | 作用 |
-|---|---|---|
-| `FLUTTER_VERSION` | `3.50.4` | 与本地 SDK 对齐，subosito/flutter-action 按此拉版本 |
-| `FLUTTER_STORAGE_BASE_URL` | `https://storage.flutter-io.cn` | 引擎/产物镜像 |
-| `PUB_HOSTED_URL` | `https://pub.flutter-io.cn` | **必须**：`material_ui` / `cupertino_ui` 走该镜像托管，pub.dev 上取不到 |
+| 变量 | 位置 | 值 | 作用 |
+|---|---|---|---|
+| `FLUTTER_VERSION` | 顶层 `env` | `3.50.4` | 与本地 SDK 对齐，subosito/flutter-action 按此拉版本 |
+| `FLUTTER_STORAGE_BASE_URL` | **不设置** | — | 一旦设成 `storage.flutter-io.cn`，runner（Azure eastus2）稳定返回 **curl 522**，SDK 拉不下来；官方 `storage.googleapis.com` 可直接取 `flutter_linux_3.50.4-stable.tar.xz`（HEAD 200 / 1.42 GiB） |
+| `PUB_HOSTED_URL` | `pub get` 步骤级 `env` | `https://pub.flutter-io.cn` | 与 `pubspec.lock` 里 62 条 `hosted.url` 一致；该镜像参数化在步骤上，附带 `pub.dev` 自动回退 |
+
+`pub get` 步骤是双路的，镜像挂了不会卡住流水线：
+
+```bash
+if flutter pub get; then                      # 先走 pub.flutter-io.cn（匹配 lockfile）
+  echo "依赖解析：pub.flutter-io.cn"
+else                                          # 回退官方源，丢弃镜像 lockfile 重解
+  rm -f pubspec.lock
+  PUB_HOSTED_URL=https://pub.dev flutter pub get
+fi
+```
+
+回退分支的依据：`material_ui`（1.14.0）与 `cupertino_ui`（1.1.8）在 **pub.dev 上同样存在**，pub.dev API 实测 200；镜像只是同源加速，不是独家持有。
 
 Runner：`ubuntu-latest` + Temurin JDK 17（Gradle 构建需要）。
 
@@ -57,13 +70,14 @@ Runner：`ubuntu-latest` + Temurin JDK 17（Gradle 构建需要）。
 ## 六、本地等价命令（无设备时也能出产物）
 
 ```powershell
-$env:FLUTTER_STORAGE_BASE_URL='https://storage.flutter-io.cn'
 $env:PUB_HOSTED_URL='https://pub.flutter-io.cn'
 Set-Location 'C:\Users\Administrator\.dsh\profiles\desktop\ai-jailbreak-reader\prompt_vault'
 & 'C:\dev\flutter\bin\flutter.bat' analyze --fatal-infos
 & 'C:\dev\flutter\bin\flutter.bat' test --reporter compact
 & 'C:\dev\flutter\bin\flutter.bat' build apk --release --build-name=1.3.0 --build-number=43
 ```
+
+本机也不要设 `FLUTTER_STORAGE_BASE_URL`：镜像根路径实测 403，官方源可用。
 
 本机缺 Android SDK / Visual Studio / Chrome（见 `M1-增补记录.md` 第四节），**本地编译 APK 不可行**，产物只能由 CI 产出 —— 这也是本轮把编译搬到 GitHub Actions 的直接原因。
 

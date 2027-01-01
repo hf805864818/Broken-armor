@@ -18,8 +18,10 @@ permissions:
 
 env:
   FLUTTER_VERSION: "3.50.4"
-  FLUTTER_STORAGE_BASE_URL: "https://storage.flutter-io.cn"
-  PUB_HOSTED_URL: "https://pub.flutter-io.cn"
+  # 注意：不要在这里设 FLUTTER_STORAGE_BASE_URL。
+  # runner 在 Azure(US)，访问 storage.flutter-io.cn 会稳定返回 522，
+  # 官方 storage.googleapis.com 实测可直取 flutter_linux_3.50.4-stable.tar.xz（200 / 1.42 GiB）。
+  # 依赖源单独在 pub get 步骤里给（PUB_HOSTED_URL），失败自动回退 pub.dev。
 
 jobs:
   # ── 1. 质量门：分析零告警 + 测试全绿 ────────────────────────────────
@@ -46,8 +48,18 @@ jobs:
       - name: flutter --version
         run: flutter --version
 
-      - name: pub get
-        run: flutter pub get
+      - name: pub get (镜像优先，失败回退 pub.dev)
+        env:
+          PUB_HOSTED_URL: "https://pub.flutter-io.cn"
+        run: |
+          set -uo pipefail
+          if flutter pub get; then
+            echo "依赖解析：pub.flutter-io.cn"
+          else
+            echo "::warning::pub.flutter-io.cn 解析失败，回退 pub.dev 并重建 lockfile"
+            rm -f pubspec.lock
+            PUB_HOSTED_URL=https://pub.dev flutter pub get
+          fi
 
       - name: analyze (fatal-infos)
         run: flutter analyze --fatal-infos
@@ -133,8 +145,18 @@ jobs:
           channel: stable
           cache: true
 
-      - name: pub get
-        run: flutter pub get
+      - name: pub get (镜像优先，失败回退 pub.dev)
+        env:
+          PUB_HOSTED_URL: "https://pub.flutter-io.cn"
+        run: |
+          set -uo pipefail
+          if flutter pub get; then
+            echo "依赖解析：pub.flutter-io.cn"
+          else
+            echo "::warning::pub.flutter-io.cn 解析失败，回退 pub.dev 并重建 lockfile"
+            rm -f pubspec.lock
+            PUB_HOSTED_URL=https://pub.dev flutter pub get
+          fi
 
       - name: resolve version
         id: ver
