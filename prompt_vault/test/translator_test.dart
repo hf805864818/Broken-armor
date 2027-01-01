@@ -173,6 +173,80 @@ void main() {
     });
   });
 
+  group('v1.9 部分失败与中转', () {
+    test('两条通道都挂：保留原文，report 记 degraded 而不是整篇崩', () async {
+      Future<String> dead(Uri uri, Map<String, String>? form) async {
+        throw const TranslationException('down');
+      }
+
+      final Translator tr = Translator(send: dead);
+      const String src = '第一段\n\n第二段';
+      final String out = await tr.markdown(src, kTranslateLangs[0]);
+      expect(out, src);
+      expect(tr.lastReport.units, 2);
+      expect(tr.lastReport.degraded, 2);
+      expect(tr.lastReport.failed, isTrue);
+      expect(tr.lastReport.reason, isNotEmpty);
+    });
+
+    test('一段成功一段失败：partial，成功的段落照样出译文', () async {
+      Future<String> half(Uri uri, Map<String, String>? form) async {
+        final String q = form != null
+            ? form['q']!
+            : (uri.queryParameters['q'] ?? '');
+        if (q.contains('炸')) throw const TranslationException('down');
+        return form != null
+            ? jsonEncode(<Object>[
+                <Object>[
+                  <Object>['T:$q', q],
+                ],
+              ])
+            : jsonEncode(<String, Object>{
+                'responseData': <String, Object>{'translatedText': 'M:$q'},
+                'responseStatus': 200,
+              });
+      }
+
+      final Translator tr = Translator(send: half);
+      final String out = await tr.markdown('好段落\n\n炸段落', kTranslateLangs[0]);
+      expect(out.contains('T:好段落'), isTrue);
+      expect(out.contains('炸段落'), isTrue);
+      expect(tr.lastReport.partial, isTrue);
+      expect(tr.lastReport.degraded, 1);
+      expect(tr.lastReport.channels, contains('Google'));
+    });
+
+    test('配了中转前缀：Google 改走 GET，路径里塞被包住的原始 URL', () async {
+      final List<Uri> seen = <Uri>[];
+      Future<String> relay(Uri uri, Map<String, String>? form) async {
+        seen.add(uri);
+        return '[[["好","ok",null]],null,"en"]';
+      }
+
+      final Translator tr =
+          Translator(proxy: 'https://relay.example/go?u=', send: relay);
+      expect(tr.proxy, 'https://relay.example/go?u=');
+      expect(await tr.markdown('ok', kTranslateLangs[0]), '好');
+      expect(seen, hasLength(1));
+      final String full = seen.single.toString();
+      expect(full, startsWith('https://relay.example/go?u='));
+      final String wrapped = Uri.decodeComponent(
+        full.substring('https://relay.example/go?u='.length),
+      );
+      expect(wrapped, contains('translate.googleapis.com'));
+      expect(wrapped, contains('tl=zh-CN'));
+    });
+
+    test('restore(googleDown: true) 直接跳过 Google，只打回落通道', () async {
+      final _Fake fake = _Fake();
+      final Translator tr = Translator(send: fake.send)..restore(googleDown: true);
+      expect(tr.googleDown, isTrue);
+      expect(await tr.markdown('熔断', kTranslateLangs[0]), 'M:熔断');
+      expect(fake.googleAttempts, 0);
+      expect(fake.gets, <String>['熔断']);
+    });
+  });
+
   group('语言表', () {
     test('12 档、首项简体中文、含葡语', () {
       expect(kTranslateLangs.length, 12);

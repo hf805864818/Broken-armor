@@ -68,22 +68,51 @@ class _DetailPageState extends State<DetailPage> {
     try {
       final String dst = await tc.translate(repo.renderBody(entry, _values));
       if (!mounted) return;
+      final TranslateReport report = tc.lastReport;
       setState(() {
         _translated = dst;
         _translatedLang = tc.langCode;
         _translating = false;
       });
-    } catch (_) {
+      // 部分段落被两条通道同时拒绝时，正文照常显示译文，但要说清楚哪几段没翻。
+      if (report.partial) {
+        _toast(
+          '已翻译：${report.units - report.degraded}/${report.units} 段成功，'
+          '${report.degraded} 段通道繁忙保留原文（${report.reason}）',
+        );
+      }
+    } on TranslationException catch (exc) {
       if (!mounted) return;
       setState(() => _translating = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('翻译失败，已保留原文'),
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 2),
-        ),
+      _toast(
+        '翻译失败：${exc.message}。已保留原文，可点重试',
+        retry: () => _toggleTranslate(entry),
+      );
+    } catch (exc) {
+      if (!mounted) return;
+      setState(() => _translating = false);
+      _toast(
+        '翻译失败：$exc。已保留原文，可点重试',
+        retry: () => _toggleTranslate(entry),
       );
     }
+  }
+
+  /// 统一的浮动提示；[retry] 非空时挂一个「重试」动作。
+  void _toast(String message, {VoidCallback? retry}) {
+    if (!mounted) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message, maxLines: 3, overflow: TextOverflow.ellipsis),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: retry == null ? 3 : 6),
+        action: retry == null
+            ? null
+            : SnackBarAction(label: '重试', onPressed: retry),
+      ),
+    );
   }
 
   Future<void> _copy(PromptEntry entry) async {

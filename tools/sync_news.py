@@ -16,8 +16,10 @@ v2：从「一个仓库 + 一个频道」改成**全网关键词聚合**。
                  ① 跨频道发现：`lyzem.com/search?q=<词>` 公开站内搜索页，
                     抓出 `t.me/<channel>/<id>` 命中帖，再逐帖抓 embed 正文；
                  ② 频道池兜底：`t.me/s/<channel>` 公开预览页，逐条本地
-                    关键词过滤（只收命中帖，不收频道流水）。
+                    过一遍 `keep_post()`：广告与闲聊丢弃，其余全收
+                    （v1.9 起不再要求关键词命中，资讯频道本来就该当新闻流用）。
                  任一路失败不影响另一路。
+                 中转站 / 发卡 / 群聚合频道由 `TELEGRAM_RELAY_CHANNELS` 整段跳过。
 
 输出与 App 的 `lib/data/models.dart::NewsItem` 逐字段对齐，`timeAgo` 在抓取时
 按当前时刻算好（App 侧不再做时间运算，离线也能显示「3 小时前」这类相对时间）。
@@ -187,9 +189,34 @@ DEFAULT_TELEGRAM_CHANNELS = (
     "gonzo_ML",
     "denissexy",
     "addmeto",
+    # ── 用户指定新增（v1.9）：AI 资讯 / 提示词 / 技术周刊类中文频道 ──────────
+    # 这批频道是「新闻流」而不是「关键词命中流」，所以配合下面的
+    # TELEGRAM_ACCEPT_ALL 一起用：不要求命中关键词，只挡广告与闲聊。
+    "xinyuanai",
+    "wzxylh",
+    "zhanzhangck",
+    "sliverkiss_blog",
+    "QingLongAndroid",
+    "AIKB8",
+    "kejiribao",
+    "AI2232",
+    "glasspanel123",
 )
-TELEGRAM_POST_PER_CHANNEL = 20
-TELEGRAM_LIMIT = 60
+
+# 中转站 / 发卡 / 群聚合频道：整体不抓（大小写不敏感）。
+# 这类频道的正文几乎全是「API 中转・套餐价格・发卡充值・邀请返利」，
+# 收进来只会把动态页刷成广告墙。要临时增减，用 env
+# `NEWS_TELEGRAM_RELAY_CHANNELS`（逗号分隔，追加到这份默认表）。
+TELEGRAM_RELAY_CHANNELS = frozenset(
+    {
+        "aivbox",       # AI 中转/发卡，日常推送价格与补货
+        "gpt345",       # 中转站客服频道
+        "lx_groups",    # 只是群组导流列表，没有正文
+    }
+)
+
+TELEGRAM_POST_PER_CHANNEL = 12
+TELEGRAM_LIMIT = 100
 TELEGRAM_CHANNEL_GAP = 3.0   # 直连 t.me 可用时的频道间隔
 TELEGRAM_MIRROR_GAP = 9.0    # 落到镜像站时的频道间隔（免费镜像对连续请求很敏感）
 
@@ -414,6 +441,99 @@ def item(
 
 def hit(topic: str) -> bool:
     return bool(KEYWORD_RE.search(topic or ""))
+
+
+# ── Telegram 收录策略：「除广告与闲聊，其余全收」 ──────────────────────────
+#
+# 老逻辑要求每条帖子命中 AI/破甲关键词，等于把资讯频道当关键词库用。
+# v1.9 改成新闻流口径：像一条正经内容就收，只挡两类——
+#   广告     中转站 / 发卡 / 充值 / 价格套餐 / 优惠邀请 / 加群私聊 / 购买链接
+#   聊天内容 「+1」「收到」「哈哈哈」「@某人」这类回复式碎片
+TELEGRAM_ACCEPT_ALL = True
+TELEGRAM_MIN_CHARS = 20
+
+_TG_URL_RE = re.compile(r"(?i)https?://\S+|t\.me/\S+|www\.\S+")
+_TG_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_TG_WORD_RE = re.compile(r"[A-Za-z]{2,}")
+
+# 广告强信号：命中即判广告（这些词在正经 AI 新闻里几乎不会成句出现）。
+_TG_AD_STRONG = re.compile(
+    r"(中转站|中转\s*api|api\s*中转|发卡|卡密|代充|补货|开卡|套餐|价目|价格表"
+    r"|优惠码|折扣码|兑换码|邀请返|返利|首充|新用户专享|注册即送|限时特价"
+    r"|加群|进群|私聊|加微|客服\s*qq|售后群|购买链接|下单立减|包月"
+    r"|aff\s*链接|推广位|广告位|商务合作|投放广告|代发广告"
+    r"|api\s*key\s*出售|key\s*批发|账号批发|成品号)",
+    re.I,
+)
+# 弱信号：单独出现可能是正经讨论（比如「价格」「订阅」），攒够 2 个才当广告。
+_TG_AD_WEAK = re.compile(
+    r"(购买|下单|优惠|折扣|返现|充值|会员|付费|收款|支付|转账|支付宝|微信支付"
+    r"|usdt|扫码|二维码|邀请码|推广|代理(?!模型)|批发|库存|现货|限量|抢购|白嫖"
+    r"|免费领|试用|体验卡|福利|秒杀)",
+    re.I,
+)
+# 聊天/回复碎片：开头就是 @某人 / Re: / 回复，或者整条只有口水词。
+_TG_CHAT_HEAD = re.compile(
+    r"^\s*(回复|转发|re[:：]|@[A-Za-z0-9_]{3,}|同上|附议|\+1)", re.I
+)
+_TG_CHAT_WORDS = frozenset(
+    {
+        "1", "11", "111", "ok", "okay", "已阅", "支持", "感谢分享", "谢谢分享",
+        "谢谢", "感谢", "收到", "好的", "好", "顶", "打卡", "签到", "在吗", "测试",
+        "哈哈", "哈哈哈", "笑死", "太强了", "牛", "强", "厉害", "已转发", "同上",
+    }
+)
+
+_TG_DROPS: dict[str, int] = {}
+
+_DROP_LABEL = {
+    "empty": "空帖",
+    "link": "纯链接",
+    "emoji": "纯表情",
+    "chat": "闲聊",
+    "ad": "广告",
+    "short": "过短",
+    "offtopic": "跑题",
+}
+
+
+def _note_drop(reason: str) -> None:
+    _TG_DROPS[reason] = _TG_DROPS.get(reason, 0) + 1
+
+
+def _flat(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "")).strip()
+
+
+def keep_post(text: str) -> bool:
+    """这条帖子值不值得进动态页：广告与闲聊丢弃，其余放行。"""
+    body = (text or "").strip()
+    if not body:
+        _note_drop("empty")
+        return False
+    core = _flat(_TG_URL_RE.sub(" ", body))
+    if len(core) < 6:
+        _note_drop("link")  # 纯链接/纯转发，正文里没东西可读
+        return False
+    if not _TG_CJK_RE.search(core) and not _TG_WORD_RE.search(core):
+        _note_drop("emoji")
+        return False
+    if _TG_CHAT_HEAD.search(body):
+        _note_drop("chat")
+        return False
+    if core.lower().strip("。.!！~?？ ") in _TG_CHAT_WORDS:
+        _note_drop("chat")
+        return False
+    if _TG_AD_STRONG.search(body) or len(_TG_AD_WEAK.findall(body)) >= 2:
+        _note_drop("ad")
+        return False
+    if len(core) < TELEGRAM_MIN_CHARS and not hit(body):
+        _note_drop("short")
+        return False
+    if not TELEGRAM_ACCEPT_ALL and not hit(body):
+        _note_drop("offtopic")
+        return False
+    return True
 
 
 # ── GitHub：全网仓库搜索 ────────────────────────────────────────────────────
@@ -658,7 +778,7 @@ _TG_HEADERS = {"Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
 
 
 def _tg_from_preview(page: str, channel: str, now: datetime) -> list[dict]:
-    """解析 `t.me/s/<channel>` 预览页，只保留关键词命中的帖子。"""
+    """解析 `t.me/s/<channel>` 预览页：过掉广告与闲聊，其余全收。"""
     out: list[dict] = []
     for post, block in _TG_BLOCK.findall(page):
         text_match = _TG_TEXT.search(block)
@@ -666,7 +786,7 @@ def _tg_from_preview(page: str, channel: str, now: datetime) -> list[dict]:
         plain = strip_tags(text)
         if plain.strip().lower() in ("view in telegram", "post by %s" % channel.lower()):
             plain = ""
-        if not plain or not hit(plain):
+        if not plain or not keep_post(plain):
             continue
         time_match = _TG_TIME.search(block)
         when = parse_time(time_match.group(1)) if time_match else None
@@ -725,7 +845,7 @@ def _tg_single_post(post: str, now: datetime) -> dict | None:
     page = raw.decode("utf-8", "replace")
     text_match = _TG_TEXT.search(page)
     plain = strip_tags(text_match.group(1)) if text_match else ""
-    if not plain or not hit(plain):
+    if not plain or not keep_post(plain):
         return None
     time_match = _TG_TIME.search(page)
     when = parse_time(time_match.group(1)) if time_match else None
@@ -741,7 +861,7 @@ def _tg_from_rss(xml: str, now: datetime, channel: str) -> list[dict]:
         post = "%s/%s" % (m.group(1), m.group(2)) if m else ""
         raw = re.search(r"(?is)<(?:content:encoded|description)>(.*?)</(?:content:encoded|description)>", chunk)
         plain = strip_tags(html.unescape(raw.group(1)) if raw else "")
-        if not post or not plain or not hit(plain):
+        if not post or not plain or not keep_post(plain):
             continue
         when = re.search(r"(?is)<pubDate>(.*?)</pubDate>", chunk)
         out.append(_tg_item(post, plain, parse_time(when.group(1) if when else ""), now))
@@ -773,7 +893,7 @@ def _tg_from_rss_json(channel: str, now: datetime) -> list[dict]:
             "",
         ):
             continue
-        if not plain or not hit(plain):
+        if not plain or not keep_post(plain):
             continue
         out.append(_tg_item(post, plain, parse_time(str(entry.get("pubDate") or "")), now))
     return out
@@ -826,6 +946,7 @@ def _tg_channel_posts(channel: str, now: datetime) -> list[dict]:
 
 def sync_telegram(now: datetime) -> list[dict]:
     found: dict[str, dict] = {}
+    _TG_DROPS.clear()
 
     # 路 1：跨频道发现（lyzem 站内搜索）
     for keyword in TELEGRAM_SEARCH_KEYWORDS:
@@ -839,6 +960,12 @@ def sync_telegram(now: datetime) -> list[dict]:
                 found[post] = entry
 
     # 路 2：频道池逐条过滤（跨频道发现不通时的兜底，也补本项目自己的新帖）
+    relay = {c.lower() for c in TELEGRAM_RELAY_CHANNELS}
+    relay |= {
+        c.strip().lower()
+        for c in os.environ.get("NEWS_TELEGRAM_RELAY_CHANNELS", "").split(",")
+        if c.strip()
+    }
     channels = [
         c.strip()
         for c in os.environ.get(
@@ -846,6 +973,10 @@ def sync_telegram(now: datetime) -> list[dict]:
         ).split(",")
         if c.strip()
     ]
+    skipped = [c for c in channels if c.lower() in relay]
+    if skipped:
+        channels = [c for c in channels if c.lower() not in relay]
+        print("  telegram 跳过中转站/发卡频道 %d 个：%s" % (len(skipped), ", ".join(skipped)))
     misses = 0
     polls = 0
     # t.me 已熔断说明只能靠镜像站，镜像站对连续请求敏感得多，间隔要放大。
@@ -877,9 +1008,20 @@ def sync_telegram(now: datetime) -> list[dict]:
             found[post] = entry
             if len(found) >= TELEGRAM_LIMIT:
                 break
+    dropped = sum(_TG_DROPS.values())
+    detail = ", ".join(
+        "%s=%d" % (_DROP_LABEL.get(k, k), v) for k, v in sorted(_TG_DROPS.items())
+    )
     print(
-        "  telegram: channels=%d/%d hits=%d misses=%d"
-        % (polls, len(channels), len(found), misses)
+        "  telegram: channels=%d/%d hits=%d misses=%d dropped=%d%s"
+        % (
+            polls,
+            len(channels),
+            len(found),
+            misses,
+            dropped,
+            (" (%s)" % detail) if detail else "",
+        )
     )
     if channels and misses == len(channels):
         print("  warn telegram 频道池 %d 个频道全部无命中或不可达" % misses)

@@ -147,6 +147,38 @@ class TranslationException implements Exception {
   String toString() => 'TranslationException: $message';
 }
 
+/// 一次整篇翻译的体检结果。
+///
+/// 详情页只关心三件事：整篇成不成、有没有段落在摸鱼、失败原因是什么。
+/// 以前任何一段失败就整篇抛异常，用户看到「翻译失败，已保留原文」，
+/// 其实九成段落早就翻好了——这里把「部分成功」显式化。
+class TranslateReport {
+  const TranslateReport({
+    this.units = 0,
+    this.degraded = 0,
+    this.channels = '',
+    this.reason = '',
+  });
+
+  /// 真正送去翻译的最小单元数（不含纯数字/纯符号行）。
+  final int units;
+
+  /// 所有通道都失败、原样保留的单元数。
+  final int degraded;
+
+  /// 本次实际用上的通道，例如 `Google+MyMemory`。
+  final String channels;
+
+  /// 最近一次失败原因（给用户看的那一句）。
+  final String reason;
+
+  bool get ok => degraded == 0;
+
+  bool get partial => degraded > 0 && degraded < units;
+
+  bool get failed => units > 0 && degraded == units;
+}
+
 /// HTTP 发送器签名：`form == null` 表示 GET，否则 POST urlencoded（测试注入点）。
 typedef TranslatorSend = Future<String> Function(
   Uri uri,
@@ -163,13 +195,21 @@ typedef TranslatorSend = Future<String> Function(
 ///
 /// 主路 Google `translate_a/single`（`client=gtx`，免费无 key），
 /// 失败回落 MyMemory（单请求 500 字节上限，内部按行切片）。
+///
+/// v1.9 起多两件事：
+/// * **部分失败不再毁掉整篇**：某段两条通道都不通就把这一段原样留下，
+///   其余段落照常翻，[lastReport] 记下放弃了几段；
+/// * **可选自建中转**：[proxy] 非空时 Google 请求改走
+///   `<proxy><urlencoded 原始 Google URL>`，给「本机连不上 Google」留活路。
 class Translator {
-  Translator({TranslatorSend? send}) : _send = send ?? _post;
+  Translator({TranslatorSend? send, String proxy = ''})
+      : _send = send ?? _post,
+        _proxy = proxy;
 
   final TranslatorSend _send;
 
   /// 单次请求的连接 + 读取上限。
-  static const Duration hopTimeout = Duration(seconds: 5);
+  static const Duration hopTimeout = Duration(seconds: 6);
 
   /// 单请求正文字符上限（Google GET 上限约 2k URL，POST 宽松，取保守值）。
   static const int maxChunk = 1200;
@@ -190,6 +230,15 @@ class Translator {
 
   final Map<String, String> _cache = <String, String>{};
 
+  /// Google 中转前缀（用户自建的反代），空串表示直连。
+  String _proxy;
+
+  String get proxy => _proxy;
+
+  set proxy(String value) {
+    _proxy = value.trim();
+  }
+
   /// Google 连续失败次数：本机（国内网络）常常整条不可达，
   /// 攒到 2 次就这一段直接走 MyMemory，别每段都等满超时。
   int _googleFails = 0;
@@ -199,6 +248,24 @@ class Translator {
   int _googleSkipped = 0;
 
   static const int _probeEvery = 25;
+
+  /// 上一次整篇翻译的体检结果，详情页点完就直接读这个。
+  TranslateReport _report = const TranslateReport();
+
+  TranslateReport get lastReport => _report;
+
+  int _units = 0;
+  int _degraded = 0;
+  String _reason = '';
+  final Set<String> _channels = <String>{};
+
+  /// Google 是否已被判为不可用（供设置页显示、也供下次启动直接走回落）。
+  bool get googleDown => _googleFails >= 2;
+
+  /// 上次会话记下的「Google 不可达」：数到 2 就等于已经连失两次，直接熔断。
+  void restore({bool googleDown = false}) {
+    if (googleDown) _googleFails = 2;
+  }
 
   static final RegExp _fenceRe = RegExp(r'```[\s\S]*?```');
   static final RegExp _prefixRe =
@@ -232,7 +299,14 @@ class Translator {
 
   /// 翻译整篇正文（含 markdown）。
   Future<String> markdown(String text, TranslateLang target) async {
-    if (text.trim().isEmpty) return text;
+    _units = 0;
+    _degraded = 0;
+    _reason = '';
+    _channels.clear();
+    if (text.trim().isEmpty) {
+      _report = const TranslateReport();
+      return text;
+    }
     final StringBuffer out = StringBuffer();
     int cursor = 0;
     for (final RegExpMatch m in _fenceRe.allMatches(text)) {
@@ -245,6 +319,12 @@ class Translator {
     if (cursor < text.length) {
       out.write(await _prose(text.substring(cursor), target));
     }
+    _report = TranslateReport(
+      units: _units,
+      degraded: _degraded,
+      channels: _channels.join('+'),
+      reason: _reason,
+    );
     return out.toString();
   }
 
@@ -302,30 +382,62 @@ class Translator {
       _cache[key] = hit; // 命中即续命：最近用过的排到队尾
       return hit;
     }
-    String result;
+    _units++;
+    String? result;
     bool tryGoogle = _googleFails < 2;
     if (!tryGoogle) {
       // 熔断中：跳过，但攒够 _probeEvery 段探一次，给恢复留个口子。
       tryGoogle = ++_googleSkipped >= _probeEvery;
       if (tryGoogle) _googleSkipped = 0;
     }
-    if (!tryGoogle) {
-      result = await _viaMyMemory(text, target);
-    } else {
+    if (tryGoogle) {
       try {
         result = await _viaGoogle(text, target);
         _googleFails = 0;
         _googleSkipped = 0;
-      } catch (_) {
+        _channels.add('Google');
+      } catch (exc) {
         _googleFails++;
-        result = await _viaMyMemory(text, target);
+        _reason = 'Google ${_brief(exc)}';
       }
     }
-    _cache[key] = result;
+    if (result == null) {
+      try {
+        result = await _viaMyMemory(text, target);
+        _channels.add('MyMemory');
+      } catch (exc) {
+        // 免费接口偶发 5xx / 瞬时超时，隔 250ms 再给一次机会；
+        // 真到额度用尽时这一枪也会失败，下面按「保留原文」处理。
+        try {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+          result = await _viaMyMemory(text, target);
+          _channels.add('MyMemory');
+        } catch (exc2) {
+          _reason = 'MyMemory ${_brief(exc2)}';
+        }
+      }
+    }
+    if (result == null) {
+      // 两条通道都不通：这一段原样留着，让别人翻好的段落照常显示。
+      _degraded++;
+      return src;
+    }
+    final String done = result;
+    _cache[key] = done;
     while (_cache.length > maxCacheEntries) {
       _cache.remove(_cache.keys.first);
     }
-    return result;
+    return done;
+  }
+
+  /// 异常 → 一句能塞进 SnackBar 的原因。
+  static String _brief(Object exc) {
+    final String raw = exc is TranslationException
+        ? exc.message
+        : exc.toString().replaceFirst(RegExp(r'^[A-Za-z]*Exception:\s*'), '');
+    final String flat = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (flat.isEmpty) return '不可达';
+    return flat.length <= 40 ? flat : '${flat.substring(0, 39)}…';
   }
 
   Future<String> _viaGoogle(String text, TranslateLang target) async {
@@ -336,20 +448,38 @@ class Translator {
         sb.write(piece);
         continue;
       }
-      final String body = await _send(
-        Uri.parse(_googleEndpoint),
-        <String, String>{
-          'client': 'gtx',
-          'sl': 'auto',
-          'tl': target.google,
-          'dt': 't',
-          'q': core,
-        },
-      );
+      // 直连：POST 表单（长文本不受 URL 长度限制）；走中转：GET 整条被包住的 URL。
+      final String body = _proxy.isEmpty
+          ? await _send(
+              _googleUri(core, target),
+              <String, String>{
+                'client': 'gtx',
+                'sl': 'auto',
+                'tl': target.google,
+                'dt': 't',
+                'q': core,
+              },
+            )
+          : await _send(_googleUri(core, target), null);
       sb.write(parseGoogle(body));
       sb.write(piece.substring(core.length));
     }
     return sb.toString();
+  }
+
+  /// 直连 Google；配了 [proxy] 就把原始 URL 整条塞到中转后面。
+  Uri _googleUri(String core, TranslateLang target) {
+    final Uri direct = Uri.parse(_googleEndpoint).replace(
+      queryParameters: <String, String>{
+        'client': 'gtx',
+        'sl': 'auto',
+        'tl': target.google,
+        'dt': 't',
+        'q': core,
+      },
+    );
+    if (_proxy.isEmpty) return direct;
+    return Uri.parse('$_proxy${Uri.encodeComponent(direct.toString())}');
   }
 
   Future<String> _viaMyMemory(String text, TranslateLang target) async {
@@ -554,6 +684,8 @@ class TranslationController extends ChangeNotifier {
 
   static const String prefsLang = 'prompt_vault.translate.lang';
   static const String prefsCache = 'prompt_vault.translate.cache';
+  static const String prefsProxy = 'prompt_vault.translate.proxy';
+  static const String prefsGoogleDown = 'prompt_vault.translate.googleDown';
 
   final Translator _translator;
   TranslateLang _lang = kTranslateLangs.first;
@@ -571,6 +703,9 @@ class TranslationController extends ChangeNotifier {
     if (prefs == null) return;
     _lang = translateLangOf(prefs.getString(prefsLang));
     _translator.loadCache(prefs.getString(prefsCache));
+    // 上次会话里 Google 已被判死：本次启动直接走回落，不再每篇等两次超时。
+    _translator.restore(googleDown: prefs.getBool(prefsGoogleDown) ?? false);
+    _translator.proxy = prefs.getString(prefsProxy) ?? '';
     notifyListeners();
   }
 
@@ -582,11 +717,44 @@ class TranslationController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 翻一篇正文；失败向上抛 [TranslationException]，调用方保留原文。
+  /// Google 中转前缀（自建反代；空串 = 直连）。
+  String get proxy => _translator.proxy;
+
+  Future<void> setProxy(String value) async {
+    _translator.proxy = value;
+    final String clean = _translator.proxy;
+    if (clean.isEmpty) {
+      await _prefs?.remove(prefsProxy);
+    } else {
+      await _prefs?.setString(prefsProxy, clean);
+    }
+    notifyListeners();
+  }
+
+  /// 上一次翻译的体检结果（详情页据此区分「翻好了」「部分没翻」「全挂」）。
+  TranslateReport get lastReport => _translator.lastReport;
+
+  /// Google 当前是否被判为不可用（设置页读数用）。
+  bool get googleDown => _translator.googleDown;
+
+  /// 翻一篇正文。
+  ///
+  /// 只有「一段都没翻成」才抛 [TranslationException]；部分段落失败不抛，
+  /// 调用方读 [lastReport] 决定要不要提示用户。
   Future<String> translate(String markdown) async {
     final String out = await _translator.markdown(markdown, _lang);
     final String? cache = _translator.cacheJson;
     if (cache != null) await _prefs?.setString(prefsCache, cache);
+    final bool down = _translator.googleDown;
+    if (down != (_prefs?.getBool(prefsGoogleDown) ?? false)) {
+      await _prefs?.setBool(prefsGoogleDown, down);
+    }
+    final TranslateReport report = _translator.lastReport;
+    if (report.failed) {
+      throw TranslationException(
+        report.reason.isEmpty ? '翻译通道都不可用' : report.reason,
+      );
+    }
     return out;
   }
 

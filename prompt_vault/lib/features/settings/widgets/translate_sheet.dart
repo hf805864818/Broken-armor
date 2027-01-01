@@ -75,6 +75,8 @@ class TranslateSheet extends StatelessWidget {
                         onChanged?.call();
                       },
                     ),
+                  SizedBox(height: 18 * s),
+                  _RelayRow(scale: s, onChanged: onChanged),
                 ],
               );
             },
@@ -161,6 +163,123 @@ class _TranslateRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+/// 高级项：Google 中转前缀（自建反代）。
+///
+/// 国内直连 `translate.googleapis.com` 常年不通时，App 会自己回落到 MyMemory
+/// （免费额度有限、长文慢）。这里留一个口子：填一个形如
+/// `https://你的worker.example/?url=` 的反代前缀，Google 请求改走它，
+/// 译文质量与速度立刻回到直连水平。留空 = 直连。
+class _RelayRow extends StatefulWidget {
+  const _RelayRow({required this.scale, this.onChanged});
+
+  final double scale;
+  final VoidCallback? onChanged;
+
+  @override
+  State<_RelayRow> createState() => _RelayRowState();
+}
+
+class _RelayRowState extends State<_RelayRow> {
+  late final TextEditingController _ctl =
+      TextEditingController(text: TranslationController.instance.proxy);
+  bool _saved = false;
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    Haptics.instance.select();
+    await TranslationController.instance.setProxy(_ctl.text);
+    if (!mounted) return;
+    setState(() => _saved = true);
+    widget.onChanged?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final s = widget.scale;
+    final TranslationController tc = TranslationController.instance;
+    final String state = tc.proxy.isEmpty
+        ? (tc.googleDown ? 'Google 不可达，正在用 MyMemory 回落' : '直连 Google')
+        : '经中转请求 Google';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Icon(Icons.hub_rounded, size: 16 * s, color: t.mint),
+            SizedBox(width: 8 * s),
+            Text('翻译通道', style: AppType.cardTitle(s, t.inkSoft)),
+            const Spacer(),
+            Text(state, style: AppType.note(s, t.dim2)),
+          ],
+        ),
+        SizedBox(height: 10 * s),
+        TextField(
+          controller: _ctl,
+          onSubmitted: (_) => _save(),
+          style: AppType.note(s, t.ink),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'https://你的反代.example/?url=',
+            hintStyle: AppType.note(s, t.dim2),
+            filled: true,
+            fillColor: t.glassTint,
+            contentPadding: EdgeInsetsDirectional.symmetric(
+              horizontal: 14 * s,
+              vertical: 14 * s,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(R.tile * s),
+              borderSide: BorderSide(color: t.line.withValues(alpha: 0.45)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(R.tile * s),
+              borderSide: BorderSide(color: t.line.withValues(alpha: 0.45)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(R.tile * s),
+              borderSide: BorderSide(color: t.mint.withValues(alpha: 0.6)),
+            ),
+          ),
+        ),
+        SizedBox(height: 8 * s),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                _saved ? '已保存，下一段译文起生效' : '留空即直连；连不上时自动回落 MyMemory',
+                style: AppType.note(s, _saved ? t.mint : t.dim2),
+              ),
+            ),
+            GestureDetector(
+              onTap: _save,
+              behavior: HitTestBehavior.opaque,
+              child: Container(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: 16 * s,
+                  vertical: 10 * s,
+                ),
+                decoration: BoxDecoration(
+                  color: t.mint.withValues(alpha: t.isDark ? 0.18 : 0.14),
+                  borderRadius: BorderRadius.circular(R.pill * s),
+                ),
+                child: Text('保存', style: AppType.note(s, t.mint)),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
