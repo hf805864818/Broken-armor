@@ -176,3 +176,26 @@ Release 页：<https://github.com/vbox-Ai/Broken-armor/releases/tag/v1.3.0%2B43>
 
 - APK/AAB 仍是 Flutter **debug 签名**，可安装、不可上架；正式签名见第五节 Secrets 方案（未接）。
 - 第 2 次运行同一 run 内 build job 复用了 flutter-action 缓存，故 5 分 53 秒；冷启动单 job 约 3~4 分钟用于拉 1.42 GiB SDK 归档。
+
+### 第 3 次：第二次自增验证（1.3.0+43 → 1.3.0+44）
+
+| 项 | 值 |
+|---|---|
+| run | [53090230516](https://github.com/vbox-Ai/Broken-armor/actions/runs/53090230516) |
+| 提交 | `dc2204f`（本文档首跑记录回写，**不带** `[skip ci]`） |
+| 结果 | verify / bump / build / release **全部 success** |
+| 耗时 | **6 分 04 秒**（364 s） |
+
+自增链路实测：
+
+| 版本 | 触发提交 | bump 产物 | Release |
+|---|---|---|---|
+| `1.3.0+42` | 初始导入 `d51aeea` | —（首轮 verify 挂在 522，未进 bump） | — |
+| `1.3.0+43` | `e25abd8` 修 CI | `aa8bf7d chore(release): v1.3.0+43 [skip ci]` | [v1.3.0+43](https://github.com/vbox-Ai/Broken-armor/releases/tag/v1.3.0%2B43) |
+| `1.3.0+44` | `dc2204f` 文档改动 | `7c8f570 chore(release): v1.3.0+44 [skip ci]` | [v1.3.0+44](https://github.com/vbox-Ai/Broken-armor/releases/tag/v1.3.0%2B44) |
+
+**无递归证据**：两次 bump 提交都带 `[skip ci]`，Actions 的 run 列表里只有真实推送产生的 3 个 run（`53086235895` 失败 / `53088882433` 绿 / `53090230516` 绿），没有由 `chore(release)` 自己再触发第 4 个。
+
+两个版本 Release 资产一致：`*.apk` 50.09 MB、`*.aab` 49.75 MB。
+
+> 说明：本文档自身每次改动也会走同一条链路（verify → bump → build → release），所以文档里写死的版本号会比线上最新 Release 落后一轮，**以 Release 页与 `pubspec.yaml` 的 `version:` 行为准**。
