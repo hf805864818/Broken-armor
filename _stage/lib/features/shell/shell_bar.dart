@@ -10,6 +10,8 @@ import '../../l10n/gen/app_localizations.dart';
 
 /// 底部浮动导航：左玻璃条（4 tab）+ 12 缝 + 右搜索球 78（§14.1 屏 01）。
 /// v1.5：整体收紧 —— 外边距 14 / 内 padding 6·6 / 条高 58 / 缝 12 / 球 78，留出更大内容区。
+/// v1.6：按手机比例重排 —— 外边距 26、内边距 7、条高 78、图标 32；
+/// 搜索从右侧独立球体并进胶囊第五格，胶囊限宽 460，宽屏居中而不拉满。
 class ShellBar extends StatelessWidget {
   const ShellBar({
     super.key,
@@ -46,19 +48,21 @@ class ShellBar extends StatelessWidget {
         duration: Dur.dock,
         opacity: hidden ? 0 : 1,
         child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(14 * s, 0, 14 * s, bottomInset + 12 * s),
+          padding: EdgeInsetsDirectional.fromSTEB(26 * s, 0, 26 * s, bottomInset + 14 * s),
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              Expanded(
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: 460 * s),
                 child: GlassSurface(
                   radius: R.dock * s,
                   blur: Blur.dock,
                   tint: t.glassTintDock,
                   borderColor: t.border,
                   highlightSide: GlassHighlight.top,
-                  padding: EdgeInsetsDirectional.symmetric(horizontal: 6 * s, vertical: 6 * s),
+                  padding: EdgeInsetsDirectional.all(7 * s),
                   child: SizedBox(
-                    height: 58 * s,
+                    height: 78 * s,
                     child: Row(
                       children: <Widget>[
                         for (var i = 0; i < items.length; i++)
@@ -70,13 +74,13 @@ class ShellBar extends StatelessWidget {
                               unreadDot: i == 1,
                             ),
                           ),
+                        SizedBox(width: 6 * s),
+                        _SearchSlot(onTap: onSearch),
                       ],
                     ),
                   ),
                 ),
               ),
-              SizedBox(width: 12 * s),
-              _SearchOrb(onTap: onSearch),
             ],
           ),
         ),
@@ -128,20 +132,20 @@ class _NavItem extends StatelessWidget {
             Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
-                Icon(selected ? spec.active : spec.idle, size: 24 * s, color: color),
+                Icon(selected ? spec.active : spec.idle, size: 32 * s, color: color),
                 if (unreadDot)
                   PositionedDirectional(
-                    top: -2 * s,
-                    end: -3 * s,
+                    top: -3 * s,
+                    end: -4 * s,
                     child: Container(
-                      width: 7 * s,
-                      height: 7 * s,
+                      width: 9 * s,
+                      height: 9 * s,
                       decoration: BoxDecoration(shape: BoxShape.circle, color: t.rose),
                     ),
                   ),
               ],
             ),
-            SizedBox(height: 3 * s),
+            SizedBox(height: 5 * s),
             Text(
               spec.label,
               maxLines: 1,
@@ -157,9 +161,9 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// 搜索球：78×78 圆形玻璃 + mint 光晕。
-class _SearchOrb extends StatelessWidget {
-  const _SearchOrb({required this.onTap});
+/// 搜索格：胶囊里的第五项，方形圆角、薄荷渐变，与四个 tab 同高。
+class _SearchSlot extends StatelessWidget {
+  const _SearchSlot({required this.onTap});
 
   final VoidCallback onTap;
 
@@ -170,11 +174,12 @@ class _SearchOrb extends StatelessWidget {
 
     return Pressable(
       onTap: onTap,
+      haptic: HapticRole.select,
       child: Container(
-        width: 78 * s,
-        height: 78 * s,
+        width: 72 * s,
+        height: 72 * s,
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
+          borderRadius: BorderRadius.circular(R.tile * s),
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -188,11 +193,11 @@ class _SearchOrb extends StatelessWidget {
             BoxShadow(
               color: t.mint.withValues(alpha: t.isDark ? 0.30 : 0.22),
               blurRadius: Blur.orb,
-              offset: const Offset(0, 8),
+              offset: const Offset(0, 6),
             ),
           ],
         ),
-        child: Icon(Icons.search_rounded, size: 34 * s, color: t.ink),
+        child: Icon(Icons.search_rounded, size: 32 * s, color: t.ink),
       ),
     );
   }

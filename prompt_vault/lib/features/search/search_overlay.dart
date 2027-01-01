@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -81,8 +82,10 @@ class _SearchOverlayState extends State<SearchOverlay> {
     final topInset = MediaQuery.paddingOf(context).top;
 
     return Positioned.fill(
-      child: Stack(
-        children: <Widget>[
+      child: _SwipeBack(
+        onDismiss: widget.onClose,
+        child: Stack(
+          children: <Widget>[
           // 遮罩：点击空白关闭。
           Positioned.fill(
             child: GestureDetector(
@@ -205,7 +208,8 @@ class _SearchOverlayState extends State<SearchOverlay> {
               ),
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -358,6 +362,61 @@ class _Empty extends StatelessWidget {
           SizedBox(height: 12 * s),
           Text(text, style: AppType.sub(s, t.dim2)),
         ],
+      ),
+    );
+  }
+}
+
+/// 右滑关闭：面板跟着手指位移，松手超过 28% 屏宽或快速甩出就退出，
+/// 否则弹回原位。浮层不是路由，拿不到系统边缘返回，所以自己接手势。
+class _SwipeBack extends StatefulWidget {
+  const _SwipeBack({required this.onDismiss, required this.child});
+
+  final VoidCallback onDismiss;
+  final Widget child;
+
+  @override
+  State<_SwipeBack> createState() => _SwipeBackState();
+}
+
+class _SwipeBackState extends State<_SwipeBack> with SingleTickerProviderStateMixin {
+  late final AnimationController _dx = AnimationController.unbounded(vsync: this);
+
+  @override
+  void dispose() {
+    _dx.dispose();
+    super.dispose();
+  }
+
+  void _onUpdate(DragUpdateDetails d) {
+    final double next = _dx.value + d.delta.dx;
+    _dx.value = next < 0 ? 0 : next;
+  }
+
+  void _onEnd(DragEndDetails d) {
+    final double w = MediaQuery.sizeOf(context).width;
+    if (_dx.value > w * 0.28 || d.velocity.pixelsPerSecond.dx > 700) {
+      unawaited(
+        _dx.animateTo(w, duration: Dur.dock, curve: Curves2.dock).whenComplete(() {
+          if (mounted) widget.onDismiss();
+        }),
+      );
+    } else {
+      unawaited(_dx.animateTo(0, duration: Dur.dock, curve: Curves2.dock));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragUpdate: _onUpdate,
+      onHorizontalDragEnd: _onEnd,
+      child: AnimatedBuilder(
+        animation: _dx,
+        builder: (BuildContext context, Widget? child) =>
+            Transform.translate(offset: Offset(_dx.value, 0), child: child),
+        child: widget.child,
       ),
     );
   }

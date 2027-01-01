@@ -63,6 +63,45 @@ void main() {
     expect(snap.entries.first.body, 'SYS PROMPT A\n');
   });
 
+  test('抓取条目的正文与摘要都被洗净', () async {
+    const String dirtyBody = 'GPT URL: https://chat.openai.com/g/g-abc123\n'
+        '\n'
+        'GPT logo: <img src="https://files.oaiusercontent.com/f?sig=1" width="100px" />\n'
+        'GPT Title: Personality Quiz Creator\n'
+        'GPT Description: Designs quizzes - By Dana Reid\n'
+        'GPT instructions:\n'
+        '```markdown\n'
+        'Ask for a topic, then write five questions.\n'
+        '```\n'
+        'GPT Kb Files List:\n'
+        '- Quizmaster.pdf\n';
+
+    final Map<String, Object?> item = <String, Object?>{
+      'slug': 'quiz-creator',
+      'title': 'Personality Quiz Creator',
+      'summary': 'GPT URL: https://chat.openai.com/g/g-abc123 GPT logo: <img src="x" width="100px" />',
+      'provider': 'OpenAI',
+      'tags': <String>['老师'],
+      'sha256': 'a' * 64,
+      'updatedAt': '2026-11-10',
+      'language': 'en',
+      'file': 'quiz-creator.md',
+    };
+    final bundle = _MemBundle(<String, String>{
+      CatalogLoader.manifestPath: _manifest(<Map<String, Object?>>[item]),
+      'assets/corpus/quiz-creator.md': dirtyBody,
+    });
+
+    final CatalogSnapshot? snap = await CatalogLoader.load(bundle);
+    expect(snap, isNotNull);
+    final PromptEntry e = snap!.entries.single;
+    expect(e.title, 'Personality Quiz Creator');
+    expect(e.summary, 'Designs quizzes');
+    expect(e.body, 'Ask for a topic, then write five questions.');
+    expect(e.body.contains('GPT instructions'), isFalse);
+    expect(e.body.contains('<img'), isFalse);
+  });
+
   test('正文缺失只跳过那一条', () async {
     final bundle = _MemBundle(<String, String>{
       CatalogLoader.manifestPath: _manifest(<Map<String, Object?>>[

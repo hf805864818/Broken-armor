@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show AssetBundle;
 
+import '../core/util/corpus_clean.dart';
 import 'models.dart';
 
 /// 语料清单快照：`assets/corpus/manifest.json` 的元数据 + 每条的正文。
@@ -68,16 +69,20 @@ abstract final class CatalogLoader {
         final Map<String, dynamic> item = items[i];
         final String file = files[i];
         final String slug = _str(item['slug']);
+        // 抓取语料自带一层导出头部，正文与摘要都要先洗一遍。
+        final GptHead head = CorpusClean.parse(body);
+        final String rawTitle = _str(item['title']);
+        final String cleanBody = head.body.isEmpty ? body : head.body;
         entries.add(
           PromptEntry(
             slug: slug.isEmpty ? _stemOf(file) : slug,
-            title: _str(item['title']),
-            summary: _str(item['summary']),
+            title: head.title.isEmpty ? rawTitle : head.title,
+            summary: CorpusClean.summaryOf(_str(item['summary']), head),
             provider: _str(item['provider']),
             tags: _strings(item['tags']),
             sha256: _str(item['sha256']),
             updatedAt: _str(item['updatedAt']),
-            body: body,
+            body: cleanBody,
             language: _str(item['language']).isEmpty ? 'en' : _str(item['language']),
           ),
         );
