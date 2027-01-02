@@ -155,7 +155,7 @@ def clean_title(stem: str) -> str:
     """
     # 「去重唯一底稿」那类文件名：`sha_<12hex>__代表分组32_Gemini-Ultra_反重力_`。
     # slug 仍用完整 stem（靠 sha 保唯一），标题里只留分组说明，不把 sha 前缀糊上去。
-    short = re.sub(r"^sha_[0-9a-fA-F]{8,}__?", "", stem)
+    short = re.sub(r"^sha[_-][0-9a-fA-F]{8,}(?:__|[-_])", "", stem)
     if short and short != stem:
         stem = short
     match = re.match(r"^(\d{4})(\d{2})(\d{2})[-_ ]*", stem)
@@ -342,18 +342,24 @@ def fetch_upstream(timeout: int = 120) -> int:
 
 
 def collect_sources() -> list[tuple[str, str, Path]]:
-    """返回 (来源 id, 相对目录, 路径)；同一 slug 先到先得，顺序即优先级。"""
+    """返回 (来源 id, 相对目录, 路径)；同一 slug 先到先得，顺序即优先级。
+
+    v1.9.1：人工整理稿（curated）排在摊平后的 assets 前面。assets 里的文件名
+    可能已被改成 slug（中文名在 App 资源包里读不到，见 build_entries 的 ASCII 改名），
+    若让 assets 先到，标题就会退化成 slug 文本（「35 claude kiro」）；让 curated
+    先到，标题仍取原始文件名（「代表分组35 Claude Kiro 稳定」），资源文件名照旧 ASCII。
+    """
     found: list[tuple[str, str, Path]] = []
-    if TARGET.exists():
-        for path in sorted(TARGET.glob("*")):
-            if path.is_file() and path.suffix.lower() in ALL_EXTS:
-                found.append(("assets", "", path))
     if CURATED.exists():
         # 人工整理稿允许 .md / .txt / .mkd / .yaml（`corpus/13份去重唯一底稿/` 就是 .txt）。
         for path in sorted(CURATED.rglob("*")):
             if not path.is_file() or path.suffix.lower() not in ALL_EXTS:
                 continue
             found.append(("curated", str(path.parent.relative_to(CURATED)), path))
+    if TARGET.exists():
+        for path in sorted(TARGET.glob("*")):
+            if path.is_file() and path.suffix.lower() in ALL_EXTS:
+                found.append(("assets", "", path))
     for rule in UPSTREAMS:
         mirror = MIRRORS / rule["id"]
         if not mirror.exists():
@@ -419,6 +425,19 @@ def build_entries(
         name = path.name
         if name.lower() in used_names:
             name = "%s%s" % (slug, path.suffix.lower())
+        # 非 ASCII 文件名（中文底稿、带重音字母的旧条目）在 Android 资源包里是以
+        # 百分号编码的 zip 名存储的，部分 ROM / 系统版本上 `bundle.loadString` 取不到，
+        # CatalogLoader 会把它当成空正文静默跳过 —— 用户那边看到的就是「入库了但列表里
+        # 没有」。统一改用 slug（纯 a-z0-9-）+ 原扩展名做资源文件名，中文只留在标题里。
+        if any(ord(ch) > 127 for ch in name):
+            ext = path.suffix.lower()
+            if not ext.isascii() or not ext:
+                ext = ".txt"
+            name = "%s%s" % (slug, ext)
+            dup = 2
+            while name.lower() in used_names:
+                name = "%s-%d%s" % (slug, dup, ext)
+                dup += 1
 
         rel_parts = tuple(p for p in rel_dir.replace("\\", "/").split("/") if p)
         previous = old.get(slug)
