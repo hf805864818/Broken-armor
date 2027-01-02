@@ -216,7 +216,9 @@ TELEGRAM_RELAY_CHANNELS = frozenset(
 )
 
 TELEGRAM_POST_PER_CHANNEL = 12
-TELEGRAM_LIMIT = 100
+TELEGRAM_LIMIT = 120
+TELEGRAM_FINAL_PER_CHANNEL = 4   # 最终进 feed 时单频道最多占几条（保底 1 + 按时间补）
+TELEGRAM_TME_REVIVE_EVERY = 5    # t.me 被判死之后，每轮过几个频道就重新探它一次
 TELEGRAM_CHANNEL_GAP = 3.0   # 直连 t.me 可用时的频道间隔
 TELEGRAM_MIRROR_GAP = 9.0    # 落到镜像站时的频道间隔（免费镜像对连续请求很敏感）
 
@@ -944,6 +946,38 @@ def _tg_channel_posts(channel: str, now: datetime) -> list[dict]:
     return _tg_from_rss_json(channel, now)
 
 
+def _tg_channel_of(entry: dict) -> str:
+    """从条目 URL 里取频道 handle：`https://t.me/<channel>/<id>`。"""
+    tail = str(entry.get("url") or "").replace("https://t.me/", "", 1)
+    return tail.partition("/")[0] or "?"
+
+
+def _tg_fair_pick(entries, limit: int, per_channel: int) -> list[dict]:
+    """跨频道公平挑选：每个频道保底 1 条最新，再按时间补满，单频道封顶 per_channel。"""
+    buckets: dict[str, list[dict]] = {}
+    for entry in entries:
+        buckets.setdefault(_tg_channel_of(entry), []).append(entry)
+    picked: list[dict] = []
+    counts: dict[str, int] = {}
+    rest: list[dict] = []
+    for _channel, rows in buckets.items():
+        rows.sort(key=lambda e: e.get("publishedAt") or "", reverse=True)
+        picked.append(rows[0])
+        counts[_channel] = 1
+        rest.extend(rows[1:])
+    rest.sort(key=lambda e: e.get("publishedAt") or "", reverse=True)
+    for entry in rest:
+        if len(picked) >= limit:
+            break
+        channel = _tg_channel_of(entry)
+        if counts.get(channel, 0) >= per_channel:
+            continue
+        picked.append(entry)
+        counts[channel] = counts.get(channel, 0) + 1
+    picked.sort(key=lambda e: e.get("publishedAt") or "", reverse=True)
+    return picked[:limit]
+
+
 def sync_telegram(now: datetime) -> list[dict]:
     found: dict[str, dict] = {}
     _TG_DROPS.clear()
@@ -979,15 +1013,7 @@ def sync_telegram(now: datetime) -> list[dict]:
         print("  telegram 跳过中转站/发卡频道 %d 个：%s" % (len(skipped), ", ".join(skipped)))
     misses = 0
     polls = 0
-    # t.me 已熔断说明只能靠镜像站，镜像站对连续请求敏感得多，间隔要放大。
-    gap = (
-        TELEGRAM_MIRROR_GAP
-        if _HOST_FAILS.get("t.me", 0) >= HOST_FAIL_LIMIT
-        else TELEGRAM_CHANNEL_GAP
-    )
     for channel in channels:
-        if len(found) >= TELEGRAM_LIMIT:
-            break
         if polls and _tg_hosts_dead():
             print(
                 "  warn telegram 回源站全部熔断，剩余 %d 个频道本轮跳过"
@@ -995,6 +1021,20 @@ def sync_telegram(now: datetime) -> list[dict]:
             )
             break
         if polls:
+            # t.me 偶发两次超时就被判死，这里每过 TELEGRAM_TME_REVIVE_EVERY 个频道
+            # 放它重新探一次；探活了后续频道直接走 t.me，不用一直在镜像上慢磨。
+            if (
+                _HOST_FAILS.get("t.me", 0) >= HOST_FAIL_LIMIT
+                and polls % TELEGRAM_TME_REVIVE_EVERY == 0
+            ):
+                _HOST_FAILS["t.me"] = 0
+                _HOST_LIMITED.pop("t.me", None)
+            # t.me 熔断时只能靠镜像站，镜像站对连续请求敏感得多，间隔要放大。
+            gap = (
+                TELEGRAM_MIRROR_GAP
+                if _HOST_FAILS.get("t.me", 0) >= HOST_FAIL_LIMIT
+                else TELEGRAM_CHANNEL_GAP
+            )
             time.sleep(gap)
         polls += 1
         rows = _tg_channel_posts(channel, now)
@@ -1006,8 +1046,6 @@ def sync_telegram(now: datetime) -> list[dict]:
             if post in found:
                 continue
             found[post] = entry
-            if len(found) >= TELEGRAM_LIMIT:
-                break
     dropped = sum(_TG_DROPS.values())
     detail = ", ".join(
         "%s=%d" % (_DROP_LABEL.get(k, k), v) for k, v in sorted(_TG_DROPS.items())
@@ -1026,11 +1064,10 @@ def sync_telegram(now: datetime) -> list[dict]:
     if channels and misses == len(channels):
         print("  warn telegram 频道池 %d 个频道全部无命中或不可达" % misses)
 
-    rows = sorted(
-        found.values(),
-        key=lambda i: i.get("publishedAt") or "",
-        reverse=True,
-    )[:TELEGRAM_LIMIT]
+    # 全池轮完再挑：每个频道先保底 1 条（取最新），再按时间补满；单频道封顶
+    # TELEGRAM_FINAL_PER_CHANNEL。否则排在前面的老频道会把名额吃光，新加的频道
+    # 连一条都进不来（v1.9 第一次定时跑的实际情况：52 个池子只轮到 12 个）。
+    rows = _tg_fair_pick(found.values(), TELEGRAM_LIMIT, TELEGRAM_FINAL_PER_CHANNEL)
     if not rows:
         print("  warn telegram 两路都没拿到命中帖（跨频道搜索 + 频道池）")
     return rows
