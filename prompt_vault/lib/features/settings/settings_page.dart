@@ -48,6 +48,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _haptic = true;
   bool _notify = true;
   _MotionLevel _motion = _MotionLevel.standard;
+  bool _syncing = false;
   SharedPreferences? _prefs;
 
   @override
@@ -133,6 +134,57 @@ class _SettingsPageState extends State<SettingsPage> {
     Haptics.instance.confirm();
   }
 
+  /// 「立即同步」：与首页那枚同步键同一套动作——重读语料清单 + 拉最新动态 feed。
+  ///
+  /// v1.9 之前这一行只震一下 + setState，等于没做事；现在真发请求，行尾时间
+  /// 取「语料清单 generatedAt」与「动态 feed generatedAt」里较新的那个，同步完
+  /// 立即刷新，并用 SnackBar 报结果。
+  Future<void> _syncNow() async {
+    if (_syncing) return;
+    Haptics.instance.select();
+    final PromptRepository repo = RepoScope.read(context);
+    setState(() => _syncing = true);
+    final bool catalog = await repo.refreshCatalog();
+    final bool news = await repo.refreshNews();
+    if (!mounted) return;
+    setState(() => _syncing = false);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    if (!catalog && !news) {
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: context.tokens.bgSoft,
+          content: Text(
+            '同步失败，继续使用本地缓存',
+            style: AppType.note(context.s, context.tokens.rose),
+          ),
+          duration: const Duration(milliseconds: 2400),
+        ),
+      );
+      return;
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: context.tokens.bgSoft,
+        content: Text(
+          '已同步 · 语料 ${repo.totalEntries} 条 · 动态 ${repo.news.length} 条',
+          style: AppType.note(context.s, context.tokens.mint),
+        ),
+        duration: const Duration(milliseconds: 2000),
+      ),
+    );
+  }
+
+  /// 行尾的同步时间读数：语料清单与动态快照的 generatedAt 取较新者。
+  String _syncStamp(PromptRepository repo) {
+    if (_syncing) return '同步中…';
+    final String catalog = repo.lastSync;
+    final String news = repo.newsUpdatedAt;
+    return news.compareTo(catalog) > 0 ? news : catalog;
+  }
+
   void _clearCache() {
     Haptics.instance.confirm();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -208,12 +260,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 title: l.syncNow,
                 kind: _Kind.chevron,
                 height: 52 * s,
-                valueText: repo.lastSync,
+                valueText: _syncStamp(repo),
                 accent: t.mint,
-                onTap: () {
-                  Haptics.instance.select();
-                  setState(() {});
-                },
+                onTap: _syncing ? null : _syncNow,
               ),
             ],
           ),
@@ -585,95 +634,146 @@ class _Row extends StatelessWidget {
     final s = context.s;
     final color = accent ?? t.mint;
 
-    final Widget body = switch (kind) {
-      _Kind.toggle => Row(
-          children: <Widget>[
-            Expanded(child: Text(title, style: AppType.body(s, t.ink))),
-            GlassToggle(
-              value: value ?? false,
-              onChanged: onToggle,
-              activeColor: color,
-            ),
-          ],
-        ),
-      _Kind.chevron => Row(
-          children: <Widget>[
-            Expanded(child: Text(title, style: AppType.body(s, t.ink))),
-            if (valueText != null && valueText!.isNotEmpty)
-              Flexible(
-                child: Text(
-                  valueText!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: AppType.note(s, t.dim),
-                ),
-              ),
-            SizedBox(width: 8 * s),
-            Icon(Icons.chevron_right_rounded, size: 22 * s, color: t.dim2),
-          ],
-        ),
-      _Kind.segBlock => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
+    // 行尾数值统一靠右：以前值文本放进 Flexible(flex 1)，和标题的 Expanded(flex 1)
+    // 平分整行 —— 值只占右半边的最左侧，看起来就「居中」了。现在值按固有宽度排、
+    // 贴紧右侧箭头，最多占行宽 55%（超出省略），标题至少留 45%。
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints c) {
+        final double maxValue = c.maxWidth * 0.55;
+        final bool hasValue = valueText != null && valueText!.isNotEmpty;
+
+        final Widget body = switch (kind) {
+          _Kind.toggle => Row(
               children: <Widget>[
                 Expanded(child: Text(title, style: AppType.body(s, t.ink))),
-                Text(valueText ?? '', style: AppType.note(s, t.dim2)),
+                GlassToggle(
+                  value: value ?? false,
+                  onChanged: onToggle,
+                  activeColor: color,
+                ),
               ],
             ),
-            SizedBox(height: 12 * s),
-            if (block != null) block!,
-          ],
-        ),
-      _Kind.readonly => Row(
-          children: <Widget>[
-            Expanded(child: Text(title, style: AppType.body(s, t.inkSoft))),
-            if (dot != null) ...<Widget>[
-              Container(
-                width: 8 * s,
-                height: 8 * s,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: dot),
-              ),
-              SizedBox(width: 8 * s),
-            ],
-            if (valueText != null)
-              Text(valueText!, style: AppType.monoSmall(s, t.dim)),
-          ],
-        ),
-      _Kind.external => Row(
-          children: <Widget>[
-            if (icon != null) ...<Widget>[
-              Icon(icon, size: 20 * s, color: color),
-              SizedBox(width: 12 * s),
-            ],
-            Expanded(child: Text(title, style: AppType.body(s, t.ink))),
-            if (valueText != null)
-              Flexible(
-                child: Text(
-                  valueText!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: AppType.monoSmall(s, t.dim),
+          _Kind.chevron => Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.body(s, t.ink),
+                  ),
                 ),
-              ),
-            SizedBox(width: 6 * s),
-            Icon(Icons.open_in_new_rounded, size: 18 * s, color: t.dim2),
-          ],
-        ),
-    };
+                if (hasValue) ...<Widget>[
+                  SizedBox(width: 12 * s),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxValue),
+                    child: Text(
+                      valueText!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: AppType.note(s, t.dim),
+                    ),
+                  ),
+                ],
+                SizedBox(width: 8 * s),
+                Icon(Icons.chevron_right_rounded, size: 22 * s, color: t.dim2),
+              ],
+            ),
+          _Kind.segBlock => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(child: Text(title, style: AppType.body(s, t.ink))),
+                    if (hasValue) ...<Widget>[
+                      SizedBox(width: 12 * s),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxValue),
+                        child: Text(
+                          valueText!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: AppType.note(s, t.dim2),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                SizedBox(height: 12 * s),
+                if (block != null) block!,
+              ],
+            ),
+          _Kind.readonly => Row(
+              children: <Widget>[
+                Expanded(child: Text(title, style: AppType.body(s, t.inkSoft))),
+                if (dot != null) ...<Widget>[
+                  Container(
+                    width: 8 * s,
+                    height: 8 * s,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: dot),
+                  ),
+                  SizedBox(width: 8 * s),
+                ],
+                if (hasValue)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxValue),
+                    child: Text(
+                      valueText!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: AppType.monoSmall(s, t.dim),
+                    ),
+                  ),
+              ],
+            ),
+          _Kind.external => Row(
+              children: <Widget>[
+                if (icon != null) ...<Widget>[
+                  Icon(icon, size: 20 * s, color: color),
+                  SizedBox(width: 12 * s),
+                ],
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.body(s, t.ink),
+                  ),
+                ),
+                if (hasValue) ...<Widget>[
+                  SizedBox(width: 12 * s),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxValue),
+                    child: Text(
+                      valueText!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: AppType.monoSmall(s, t.dim),
+                    ),
+                  ),
+                ],
+                SizedBox(width: 6 * s),
+                Icon(Icons.open_in_new_rounded, size: 18 * s, color: t.dim2),
+              ],
+            ),
+        };
 
-    final Widget padded = Padding(
-      padding: EdgeInsetsDirectional.symmetric(horizontal: 18 * s, vertical: 4 * s),
-      child: SizedBox(height: height, child: Center(child: body)),
-    );
+        final Widget padded = Padding(
+          padding: EdgeInsetsDirectional.symmetric(horizontal: 18 * s, vertical: 4 * s),
+          child: SizedBox(height: height, child: Center(child: body)),
+        );
 
-    if (onTap == null) return padded;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: padded,
+        if (onTap == null) return padded;
+        return GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: padded,
+        );
+      },
     );
   }
 }

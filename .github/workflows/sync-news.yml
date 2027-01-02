@@ -7,13 +7,14 @@ name: sync-news
 # commit 带 [skip ci]：不让动态同步反过来触发一次完整构建。
 on:
   schedule:
-    - cron: "43 */3 * * *"   # 每 3 小时的第 43 分（UTC），约 3 小时一轮
+    # 每天一轮：UTC 00:43 = 北京时间 08:43。默认按最近 3 天窗口抓（见下方 --days）。
+    - cron: "43 0 * * *"
   workflow_dispatch:
     inputs:
       days:
-        description: "只抓最近 N 天内的条目（留空或 0 = 默认策略：GitHub 180 天 / HN 40 条 / TG 120 条）"
+        description: "只抓最近 N 天内的条目（默认 3；填 0 = 全量策略：GitHub 180 天 / HN 40 条 / TG 120 条）"
         required: false
-        default: "0"
+        default: "3"
 
 concurrency:
   group: sync-news
@@ -42,7 +43,9 @@ jobs:
           # 不再从这里写频道池：脚本里的 DEFAULT_TELEGRAM_CHANNELS 已经是 47 个频道的
           # 大矩阵，在这里再列一遍只会把它覆盖成旧的 6 个。需要临时缩小范围时，
           # 用 workflow_dispatch 手动加 env 再跑，别把固定值写回仓库。
-        run: python tools/sync_news.py --write --days "${{ github.event.inputs.days || '0' }}"
+        # 定时触发时 github.event.inputs.days 为空 → 回落 '3'，即每天按最近 3 天窗口同步；
+        # 手动触发可以在 Actions 页面填 days=0 拿全量。
+        run: python tools/sync_news.py --write --days "${{ github.event.inputs.days || '3' }}"
 
       - name: 校验 feed 结构
         run: python tools/sync_news.py --check

@@ -19,6 +19,8 @@ import '../../l10n/gen/app_localizations.dart';
 ///      而不是每格自己淡入淡出。
 /// v1.8：整体再收一档 —— 条高 78→68、图标 32→28、搜索球 86×92→76×80，
 ///   底部外边距 14→10，给正文多让出一行的高度。
+/// v1.9：动态 tab 的红点不再写死常亮 —— 由 [showUnreadDot] 决定（`repo.totalUnread > 0`），
+///   未读清零后红点随之消失。
 class ShellBar extends StatelessWidget {
   const ShellBar({
     super.key,
@@ -26,12 +28,16 @@ class ShellBar extends StatelessWidget {
     required this.onSelect,
     required this.onSearch,
     this.hidden = false,
+    this.showUnreadDot = false,
   });
 
   final int index;
   final ValueChanged<int> onSelect;
   final VoidCallback onSearch;
   final bool hidden;
+
+  /// 动态 tab（第 2 格）右上角红点：仅在真的还有未读时亮。
+  final bool showUnreadDot;
 
   @override
   Widget build(BuildContext context) {
@@ -72,6 +78,7 @@ class ShellBar extends StatelessWidget {
                         items: items,
                         index: index,
                         onSelect: onSelect,
+                        showUnreadDot: showUnreadDot,
                       ),
                     ),
                   ),
@@ -115,11 +122,13 @@ class _NavStrip extends StatelessWidget {
     required this.items,
     required this.index,
     required this.onSelect,
+    required this.showUnreadDot,
   });
 
   final List<_NavSpec> items;
   final int index;
   final ValueChanged<int> onSelect;
+  final bool showUnreadDot;
 
   @override
   Widget build(BuildContext context) {
@@ -164,7 +173,7 @@ class _NavStrip extends StatelessWidget {
                       spec: items[i],
                       selected: i == index,
                       onTap: () => onSelect(i),
-                      unreadDot: i == 1,
+                      unreadDot: i == 1 && showUnreadDot,
                     ),
                   ),
               ],

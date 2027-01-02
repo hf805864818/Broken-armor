@@ -53,7 +53,7 @@ class _RootShellState extends State<RootShell> with SingleTickerProviderStateMix
     final t = context.tokens;
 
     // 让 4 个页面都能读到仓库（RepoScope 在 app 层已挂，这里只取用统计）。
-    RepoScope.of(context);
+    final PromptRepository repo = RepoScope.of(context);
 
     return Scaffold(
       backgroundColor: t.bg,
@@ -89,6 +89,8 @@ class _RootShellState extends State<RootShell> with SingleTickerProviderStateMix
               onSelect: _select,
               onSearch: _openSearch,
               hidden: _searchOpen,
+              // 红点跟着未读走：动态页/设置页把未读清完，这里立刻熄掉。
+              showUnreadDot: repo.totalUnread > 0,
             ),
           ),
           if (_searchOpen) SearchOverlay(onClose: _closeSearch),

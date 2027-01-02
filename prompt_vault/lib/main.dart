@@ -36,7 +36,11 @@ Future<void> main() async {
   // 动态三源：先吃随包的那份 assets/news/feed.json，首帧立刻有内容；
   // 远程那份（CI 每三小时重写）放到首帧之后再补，不拖慢冷启动。
   await repository.refreshNews(bundle: rootBundle);
-  unawaited(repository.refreshNews());
+  // 「启动时同步」开关：关掉就不在启动时拉远程 feed，只用包内快照。
+  // 键名与 settings_page.dart 的 kSyncOnStart 一致。
+  if (prefs.getBool('settings.syncOnStart') ?? true) {
+    unawaited(repository.refreshNews());
+  }
 
   runApp(
     App(
