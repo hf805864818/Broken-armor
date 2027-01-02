@@ -552,7 +552,7 @@ def _github_search(
     return fetch_json(url, headers)
 
 
-def sync_github(now: datetime) -> list[dict]:
+def sync_github(now: datetime, days: int = 0) -> list[dict]:
     headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
@@ -561,7 +561,9 @@ def sync_github(now: datetime) -> list[dict]:
     per_page = GITHUB_PER_QUERY if token else GITHUB_PER_QUERY_ANON
     pages = GITHUB_PAGES if token else 1
     gap = GITHUB_GAP_TOKEN if token else GITHUB_GAP_ANON
-    cutoff = (now - timedelta(days=GITHUB_WINDOW_DAYS)).strftime("%Y-%m-%d")
+    # 时间窗：手动传了 --days N 就按 N 天收，否则沿用 180 天默认策略。
+    window_days = days if days > 0 else GITHUB_WINDOW_DAYS
+    cutoff = (now - timedelta(days=window_days)).strftime("%Y-%m-%d")
 
     # 查询队列：(查询串, 排序键, 是否允许进「弱命中」补位池)。
     # 关键词查询只扫仓库名+简介——带 readme 全文搜索会把「README 提过一句」的仓库全放进来；
@@ -646,6 +648,11 @@ def sync_github(now: datetime) -> list[dict]:
                 continue
             rows.append((full, repo))
 
+    if days > 0:
+        # 搜索词的 pushed:>= 只到「天」粒度，这里再按 pushed_at 卡到当前时刻往前 N 天。
+        cutoff_iso = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        rows = [(f, r) for f, r in rows if str(r.get("pushed_at") or "") >= cutoff_iso]
+
     out: list[dict] = []
     for full, repo in rows:
         name = str(repo.get("name") or full)
@@ -691,8 +698,9 @@ def sync_github(now: datetime) -> list[dict]:
 # ── Hacker News ─────────────────────────────────────────────────────────────
 
 
-def sync_hn(now: datetime) -> list[dict]:
+def sync_hn(now: datetime, days: int = 0) -> list[dict]:
     seen: dict[str, dict] = {}
+    cutoff_ts = (now - timedelta(days=days)).timestamp() if days > 0 else 0
     for query in HN_QUERIES:
         for page in range(HN_PAGES):
             if page:
@@ -713,6 +721,8 @@ def sync_hn(now: datetime) -> list[dict]:
                     continue
                 if not hit("%s %s" % (title, h.get("url") or "")):
                     continue
+                if cutoff_ts and int(h.get("created_at_i") or 0) < cutoff_ts:
+                    continue
                 seen[oid] = h
             # 不够一页说明已经到底，或服务器没有下一页。
             if len(hits) < HN_PER_QUERY:
@@ -720,7 +730,10 @@ def sync_hn(now: datetime) -> list[dict]:
         if len(seen) >= HN_LIMIT * 3:
             break
 
-    print("  hn: %d queries x%d pages, hits=%d" % (len(HN_QUERIES), HN_PAGES, len(seen)))
+    print(
+        "  hn: %d queries x%d pages, hits=%d%s"
+        % (len(HN_QUERIES), HN_PAGES, len(seen), (" (最近 %d 天)" % days) if days > 0 else "")
+    )
 
     rows = sorted(
         seen.values(),
@@ -978,7 +991,7 @@ def _tg_fair_pick(entries, limit: int, per_channel: int) -> list[dict]:
     return picked[:limit]
 
 
-def sync_telegram(now: datetime) -> list[dict]:
+def sync_telegram(now: datetime, days: int = 0) -> list[dict]:
     found: dict[str, dict] = {}
     _TG_DROPS.clear()
 
@@ -1067,6 +1080,15 @@ def sync_telegram(now: datetime) -> list[dict]:
     # 全池轮完再挑：每个频道先保底 1 条（取最新），再按时间补满；单频道封顶
     # TELEGRAM_FINAL_PER_CHANNEL。否则排在前面的老频道会把名额吃光，新加的频道
     # 连一条都进不来（v1.9 第一次定时跑的实际情况：52 个池子只轮到 12 个）。
+    if days > 0:
+        # 手动时间窗：只留 publishedAt 在最近 N 天内的帖子（置顶老帖、频道归档一并挡掉）。
+        cutoff_iso = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        before = len(found)
+        found = {k: v for k, v in found.items() if (v.get("publishedAt") or "") >= cutoff_iso}
+        print(
+            "  telegram 时间窗 %d 天：保留 %d / %d 条（丢弃 %d 条更早的）"
+            % (days, len(found), before, before - len(found))
+        )
     rows = _tg_fair_pick(found.values(), TELEGRAM_LIMIT, TELEGRAM_FINAL_PER_CHANNEL)
     if not rows:
         print("  warn telegram 两路都没拿到命中帖（跨频道搜索 + 频道池）")
@@ -1076,11 +1098,11 @@ def sync_telegram(now: datetime) -> list[dict]:
 # ── 组装 ────────────────────────────────────────────────────────────────────
 
 
-def build(now: datetime) -> dict:
+def build(now: datetime, days: int = 0) -> dict:
     items: list[dict] = []
     for loader in (sync_github, sync_hn, sync_telegram):
         try:
-            items.extend(loader(now))
+            items.extend(loader(now, days))
         except Exception as exc:  # 单源炸掉不影响其余两源
             print("  warn %s 失败：%s" % (loader.__name__, exc))
 
@@ -1097,6 +1119,7 @@ def build(now: datetime) -> dict:
     doc = {
         "schema": SCHEMA,
         "generatedAt": now.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M"),
+        "windowDays": days,
         "sources": {
             "github": list(GITHUB_QUERIES) + list(GITHUB_TOPIC_QUERIES),
             "telegram": list(TELEGRAM_SEARCH_KEYWORDS)
@@ -1169,6 +1192,12 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="动态页三源抓取（全网关键词聚合）")
     parser.add_argument("--write", action="store_true", help="落盘 feed.json")
     parser.add_argument("--check", action="store_true", help="只校验磁盘上的 feed.json 结构，不联网")
+    parser.add_argument(
+        "--days",
+        type=int,
+        default=int(os.environ.get("NEWS_MAX_AGE_DAYS") or 0),
+        help="只收最近 N 天内的条目（0 = 各源默认策略；也可用 env NEWS_MAX_AGE_DAYS）",
+    )
     args = parser.parse_args(argv)
 
     if args.check:
@@ -1190,7 +1219,8 @@ def main(argv: list[str]) -> int:
         return 0
 
     now = datetime.now(timezone.utc)
-    doc = build(now)
+    days = max(0, args.days)
+    doc = build(now, days)
     print(summarise(doc))
     problems = validate(doc)
     for problem in problems:
