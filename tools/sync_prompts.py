@@ -110,11 +110,11 @@ PROVIDERS = {
 # 文件名里的模型名兜底（顺序即优先级）。
 MODEL_HINTS = [
     (r"claude|anthropic|opus|sonnet|haiku", "Anthropic"),
-    (r"chatgpt|gpt-?[0-9]|openai|\bo1\b|\bo3\b|davinci", "OpenAI"),
+    (r"chatgpt|gpt|openai|\bo1\b|\bo3\b|davinci", "OpenAI"),
     (r"gemini|bard|google|palm", "Google"),
     (r"llama|meta\.ai", "Meta"),
     (r"grok|x\.ai|xai", "xAI"),
-    (r"deepseek", "DeepSeek"),
+    (r"deepseek|deespeek", "DeepSeek"),
     (r"qwen|tongyi", "Qwen"),
     (r"mistral|mixtral", "Mistral"),
     (r"cohere|command-?r", "Cohere"),
@@ -153,6 +153,11 @@ def clean_title(stem: str) -> str:
 
     日期挪到尾部而不是丢掉：同一模型的多个版本标题才分得开。
     """
+    # 「去重唯一底稿」那类文件名：`sha_<12hex>__代表分组32_Gemini-Ultra_反重力_`。
+    # slug 仍用完整 stem（靠 sha 保唯一），标题里只留分组说明，不把 sha 前缀糊上去。
+    short = re.sub(r"^sha_[0-9a-fA-F]{8,}__?", "", stem)
+    if short and short != stem:
+        stem = short
     match = re.match(r"^(\d{4})(\d{2})(\d{2})[-_ ]*", stem)
     rest = stem[match.end():] if match else stem
     rest = re.sub(r"[-_]+", " ", rest).strip()
@@ -344,7 +349,10 @@ def collect_sources() -> list[tuple[str, str, Path]]:
             if path.is_file() and path.suffix.lower() in ALL_EXTS:
                 found.append(("assets", "", path))
     if CURATED.exists():
-        for path in sorted(CURATED.rglob("*.md")):
+        # 人工整理稿允许 .md / .txt / .mkd / .yaml（`corpus/13份去重唯一底稿/` 就是 .txt）。
+        for path in sorted(CURATED.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in ALL_EXTS:
+                continue
             found.append(("curated", str(path.parent.relative_to(CURATED)), path))
     for rule in UPSTREAMS:
         mirror = MIRRORS / rule["id"]
