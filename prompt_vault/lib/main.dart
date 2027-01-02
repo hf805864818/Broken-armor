@@ -30,7 +30,8 @@ Future<void> main() async {
 
   // 语料：首帧就用真实清单（assets/corpus/manifest.json + 逐条 md 正文）。
   // 读不到（旧包、资源被裁）时保持 seed 快照，不阻塞首屏。
-  final PromptRepository repository = PromptRepository();
+  // 传 prefs：动态页「已读频道」要落盘，重启后不再把清掉的未读又点亮。
+  final PromptRepository repository = PromptRepository(prefs: prefs);
   await repository.refreshCatalog();
 
   // 动态三源：先吃随包的那份 assets/news/feed.json，首帧立刻有内容；

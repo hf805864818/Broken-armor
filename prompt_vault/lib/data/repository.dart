@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/util/diff.dart';
 import 'catalog.dart';
@@ -15,10 +18,14 @@ class PromptRepository extends ChangeNotifier {
     List<PromptProvider>? providers,
     List<NewsItem>? news,
     List<NewsChannel>? channels,
+    SharedPreferences? prefs,
   })  : _entries = List<PromptEntry>.of(entries ?? seedEntries),
         providers = List<PromptProvider>.unmodifiable(providers ?? seedProviders),
         _news = List<NewsItem>.of(news ?? seedNews),
-        channels = List<NewsChannel>.of(channels ?? seedNewsChannels);
+        channels = List<NewsChannel>.of(channels ?? seedNewsChannels),
+        _prefs = prefs {
+    _restoreReadChannels();
+  }
 
   List<PromptEntry> _entries;
   List<NewsItem> _news;
@@ -27,7 +34,31 @@ class PromptRepository extends ChangeNotifier {
   List<NewsChannel> channels;
 
   /// 已经点开过的频道：`refreshNews()` 重算未读时保留这些频道的「已读」状态。
+  ///
+  /// v1.9：落盘到 [prefsReadChannels]。以前这份集合只在内存里，重启 App 后
+  /// `applyNews()` 重新按条目数算未读，已清掉的未读又全回来了。
   final Set<String> _readChannels = <String>{};
+
+  /// 已读频道的落盘键（`SharedPreferences.getStringList`）。
+  static const String prefsReadChannels = 'prompt_vault.news.readChannels';
+
+  /// 可空：测试里构造 `PromptRepository()` 时不传 prefs，已读状态退化成纯内存。
+  final SharedPreferences? _prefs;
+
+  void _restoreReadChannels() {
+    final List<String>? saved = _prefs?.getStringList(prefsReadChannels);
+    if (saved == null) return;
+    for (final String id in saved) {
+      if (id.isNotEmpty && id != 'all') _readChannels.add(id);
+    }
+  }
+
+  void _persistReadChannels() {
+    final SharedPreferences? prefs = _prefs;
+    if (prefs == null) return;
+    final List<String> ids = _readChannels.toList()..sort();
+    unawaited(prefs.setStringList(prefsReadChannels, ids));
+  }
 
   /// 首屏统计（写死真源，M2 由 manifest 生成）。
   /// v1.5：统计口径改为「真实条目数」，不再用 `seed.dart` 里写死的 184 / 32。
@@ -268,7 +299,8 @@ class PromptRepository extends ChangeNotifier {
   }
 
   void markChannelRead(String id) {
-    _readChannels.add(id);
+    if (id == 'all') return;
+    if (_readChannels.add(id)) _persistReadChannels();
     final i = channels.indexWhere((NewsChannel c) => c.id == id);
     if (i < 0 || channels[i].unread == 0) return;
     final next = List<NewsChannel>.of(channels)

@@ -2,12 +2,14 @@
 # -*- coding: utf-8 -*-
 """提示词平台定时抓取 → 语料同步（需求 #7）。
 
-上游：`0xeb/TheBigPromptLibrary`（系统提示词 / 越狱提示 / 保护提示合集，MIT）。
+v1.9 起是**多上游**：`UPSTREAMS` 表里每个源一个公开 GitHub 仓库（系统提示词泄漏合集、
+AI 工具 / 编码助手的系统提示词、越狱提示集…），各自落到 `corpus-real/<id>/`。
 本脚本只做三件事，正文一律原样搬运、不改写：
 
-  1. `--fetch`  拉上游 tar.gz 到 `corpus-real/TheBigPromptLibrary/`（离线模式跳过）；
-  2. 摊平      `assets/corpus/*.md`、`corpus/**`、`corpus-real/**` 里所有 md 去重后
-               落到 `prompt_vault/assets/corpus/<slug>.md`，文件名即 slug；
+  1. `--fetch`  按 `UPSTREAMS` 逐个拉 tar.gz，只把规则内的文件（扩展名 / 目录深度 /
+                单文件体积）落到 `corpus-real/<id>/`；单个源失败沿用该源已有镜像；
+  2. 摊平      `assets/corpus/*`、`corpus/**`、`corpus-real/<id>/**` 里所有语料文件
+               去重后落到 `prompt_vault/assets/corpus/<file>`（文件名优先保留上游原名）；
   3. 清单      生成 `prompt_vault/assets/corpus/manifest.json`，App 首启与「同步」
                按钮读它（schema 与 `lib/data/catalog.dart` 对齐）。
 
@@ -25,6 +27,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import re
 import sys
 import tarfile
@@ -36,15 +39,51 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "prompt_vault" / "assets" / "corpus"
 MANIFEST = TARGET / "manifest.json"
 CURATED = ROOT / "corpus"
-MIRROR = ROOT / "corpus-real" / "TheBigPromptLibrary"
+MIRRORS = ROOT / "corpus-real"
 TZ = timezone(timedelta(hours=8))
 
-UPSTREAM = "0xeb/TheBigPromptLibrary"
-UPSTREAM_TARBALL = "https://codeload.github.com/%s/tar.gz/refs/heads/main" % UPSTREAM
+# 上游平台表（v1.9 多平台）：每个源一个公开 GitHub 仓库，拉 tar.gz 后按规则挑文件进镜像。
+#   id         镜像子目录名（corpus-real/<id>/）
+#   repo       GitHub owner/name
+#   exts       收哪些扩展名（小写）
+#   max_depth  相对仓库根的最大层数（0 = 不限）；如 2 表示只收 `<Provider>/<file>` 这一层
+#   max_bytes  单文件体积上限（0 = 不限）
+UPSTREAMS = (
+    # 原始来源：系统提示词 + 越狱提示（MIT）
+    {"id": "TheBigPromptLibrary", "repo": "0xeb/TheBigPromptLibrary",
+     "exts": (".md",), "max_depth": 0, "max_bytes": 0},
+    # 2025–2026 年各家旗舰模型的系统提示词泄露（Claude / GPT / Gemini / Grok / GLM …，CC0）。
+    # 只收 <Provider>/<file>.md 这一层（更深的子目录是 SDK / artifact 文档，体积大且不是提示词）。
+    {"id": "system_prompts_leaks", "repo": "asgeirtj/system_prompts_leaks",
+     "exts": (".md",), "max_depth": 2, "max_bytes": 0},
+    # 带日期的泄露合集（文件名即 模型_日期.md，2023–2026 一路更新）
+    {"id": "leaked-system-prompts", "repo": "jujumilk3/leaked-system-prompts",
+     "exts": (".md",), "max_depth": 1, "max_bytes": 0},
+    # 各家 AI 工具 / IDE 的系统提示词与工具定义（Cursor、Claude Code、v0、Manus…）
+    {"id": "system-prompts-and-models-of-ai-tools",
+     "repo": "x1xhlol/system-prompts-and-models-of-ai-tools",
+     "exts": (".txt", ".md", ".yaml"), "max_depth": 0, "max_bytes": 0},
+    # 编码助手系统提示词（v0 / Cursor / Claude / ChatGPT / Grok / Windsurf …）
+    {"id": "awesome-ai-system-prompts", "repo": "dontriskit/awesome-ai-system-prompts",
+     "exts": (".md", ".txt"), "max_depth": 0, "max_bytes": 0},
+    # 越狱 / 破甲提示集（按厂商分文件，.mkd；两个巨型 token 字典不收）
+    {"id": "L1B3RT4S", "repo": "elder-plinius/L1B3RT4S",
+     "exts": (".mkd", ".md", ".txt"), "max_depth": 1, "max_bytes": 400000},
+)
+ALL_EXTS = tuple(sorted({ext for up in UPSTREAMS for ext in up["exts"]}))
+UPSTREAM = " + ".join(up["repo"] for up in UPSTREAMS)
 
 SCHEMA = 1
 MIN_BYTES = 24
 SUMMARY_CHARS = 160
+
+# 2023–2024 年那批 GPT Store 抓取件（正文以 `GPT URL: https://chat.openai.com/g/g-…`
+# 或换成 chatgpt.com 域名的同款开头）：数量占旧语料的九成多、内容多是玩具型 GPT 配置，
+# v1.9 起不再收，把位置让给多平台的新系统提示词。要恢复：把这两个标记清空即可。
+GPT_STORE_MARKS = (
+    "GPT URL: https://chat.openai.com/g/g-",
+    "GPT URL: https://chatgpt.com/g/g-",
+)
 
 # 上游目录名 / 文件名里出现这些词就归到对应提供方。
 PROVIDERS = {
@@ -59,6 +98,9 @@ PROVIDERS = {
     "qwen": "Qwen",
     "moonshot": "Moonshot",
     "zhipu": "Zhipu",
+    "glm": "Zhipu",
+    "kimi": "Moonshot",
+    "cursor": "Cursor",
     "minimax": "MiniMax",
     "microsoft": "Microsoft",
     "perplexity": "Perplexity",
@@ -177,41 +219,118 @@ def human_size(total: int) -> str:
 # ── 抓取 ────────────────────────────────────────────────────────────────────
 
 
-def fetch_upstream(timeout: int = 90) -> int:
-    """拉上游 tar.gz，只把 .md 落到本地镜像；失败返回 0（继续用已有副本）。"""
-    print("fetch %s" % UPSTREAM_TARBALL)
-    request = urllib.request.Request(
-        UPSTREAM_TARBALL, headers={"User-Agent": "prompt-vault-sync/1"}
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as resp:
-            blob = resp.read()
-    except Exception as exc:  # 网络不通不该让定时任务整体失败
-        print("  warn: 抓取失败（%s），沿用本地副本" % exc)
-        return 0
-    print("  %.1f MB" % (len(blob) / (1024 * 1024)))
+def _skip_file(parts: tuple[str, ...]) -> bool:
+    """公共的垃圾文件判定：readme / license / 隐藏目录。"""
+    name = parts[-1].lower()
+    if name in SKIP_NAMES:
+        return True
+    if name.startswith(("license", "contributing", "changelog")):
+        return True
+    return any(part.startswith(".") for part in parts)
 
-    written = 0
-    MIRROR.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
-        for member in tar.getmembers():
-            if not member.isfile() or not member.name.lower().endswith(".md"):
-                continue
-            parts = Path(member.name).parts[1:]  # 去掉 tar 顶层目录
-            if not parts or any(p in ("..", "") for p in parts):
-                continue
-            dest = MIRROR.joinpath(*parts)
-            handle = tar.extractfile(member)
-            if handle is None:
-                continue
-            data = handle.read()
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            if dest.exists() and dest.read_bytes() == data:
-                continue
-            dest.write_bytes(data)
-            written += 1
-    print("  上游 md 更新 %d 个 → %s" % (written, MIRROR))
-    return written
+
+def _accept(parts: tuple[str, ...], rule: dict) -> bool:
+    """上游规则过滤：扩展名 + 目录深度。"""
+    ext = Path(parts[-1]).suffix.lower()
+    if ext not in rule["exts"]:
+        return False
+    max_depth = rule.get("max_depth") or 0
+    if max_depth and len(parts) > max_depth:
+        return False
+    return True
+
+
+def _default_branch(repo: str, headers: dict) -> str:
+    """查仓库默认分支；拿不到就回落 main。"""
+    url = "https://api.github.com/repos/%s" % repo
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        branch = str(data.get("default_branch") or "").strip()
+        if branch:
+            return branch
+    except Exception:
+        pass
+    return "main"
+
+
+def fetch_upstream(timeout: int = 120) -> int:
+    """按 UPSTREAMS 逐个拉 tar.gz，规则内文件落到 corpus-real/<id>/。
+
+    单个源网络失败 / 解包失败只打印 warn 并沿用该源已有镜像，不拖垮整轮同步。
+    返回本轮有更新的文件总数。
+    """
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    api_headers = {
+        "User-Agent": "prompt-vault-sync/2",
+        "Accept": "application/vnd.github+json",
+    }
+    if token:
+        api_headers["Authorization"] = "Bearer %s" % token
+    written_total = 0
+    for rule in UPSTREAMS:
+        repo = rule["repo"]
+        branch = _default_branch(repo, api_headers)
+        url = "https://codeload.github.com/%s/tar.gz/refs/heads/%s" % (repo, branch)
+        mirror = MIRRORS / rule["id"]
+        print("fetch %s @%s" % (repo, branch))
+        request = urllib.request.Request(
+            url, headers={"User-Agent": "prompt-vault-sync/2"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as resp:
+                blob = resp.read()
+        except Exception as exc:  # 网络不通不该让定时任务整体失败
+            print("  warn: 抓取失败（%s），沿用本地副本" % exc)
+            continue
+        print("  %.1f MB" % (len(blob) / (1024 * 1024)))
+        try:
+            tar = tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz")
+        except Exception as exc:
+            print("  warn: 解包失败（%s），跳过该源" % exc)
+            continue
+
+        written = 0
+        seen = 0
+        keep: set[Path] = set()
+        mirror.mkdir(parents=True, exist_ok=True)
+        with tar:
+            for member in tar.getmembers():
+                if not member.isfile():
+                    continue
+                parts = Path(member.name).parts[1:]  # 去掉 tar 顶层目录（<repo>-<branch>/）
+                if not parts or any(p in ("..", "") for p in parts):
+                    continue
+                if not _accept(parts, rule) or _skip_file(parts):
+                    continue
+                max_bytes = rule.get("max_bytes") or 0
+                if max_bytes and (member.size or 0) > max_bytes:
+                    continue
+                dest = mirror.joinpath(*parts)
+                handle = tar.extractfile(member)
+                if handle is None:
+                    continue
+                data = handle.read()
+                keep.add(dest)
+                seen += 1
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                if dest.exists() and dest.read_bytes() == data:
+                    continue
+                dest.write_bytes(data)
+                written += 1
+        # 上游已删除 / 改名的文件：镜像里也清掉，避免旧文件永远被重新收进语料。
+        removed = 0
+        for old in sorted(mirror.rglob("*")):
+            if old.is_file() and old not in keep:
+                old.unlink()
+                removed += 1
+        print(
+            "  命中 %d 个，更新 %d 个，清理 %d 个 → %s"
+            % (seen, written, removed, mirror.relative_to(ROOT))
+        )
+        written_total += written
+    return written_total
 
 
 # ── 收集 ────────────────────────────────────────────────────────────────────
@@ -221,14 +340,22 @@ def collect_sources() -> list[tuple[str, str, Path]]:
     """返回 (来源 id, 相对目录, 路径)；同一 slug 先到先得，顺序即优先级。"""
     found: list[tuple[str, str, Path]] = []
     if TARGET.exists():
-        for path in sorted(TARGET.glob("*.md")):
-            found.append(("assets", "", path))
+        for path in sorted(TARGET.glob("*")):
+            if path.is_file() and path.suffix.lower() in ALL_EXTS:
+                found.append(("assets", "", path))
     if CURATED.exists():
         for path in sorted(CURATED.rglob("*.md")):
             found.append(("curated", str(path.parent.relative_to(CURATED)), path))
-    if MIRROR.exists():
-        for path in sorted(MIRROR.rglob("*.md")):
-            found.append(("upstream", str(path.parent.relative_to(MIRROR)), path))
+    for rule in UPSTREAMS:
+        mirror = MIRRORS / rule["id"]
+        if not mirror.exists():
+            continue
+        for path in sorted(mirror.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in rule["exts"]:
+                continue
+            found.append(
+                ("upstream:" + rule["id"], str(path.parent.relative_to(mirror)), path)
+            )
     return found
 
 
@@ -243,14 +370,13 @@ def build_entries(
     entries: list[dict] = []
     bodies: dict[str, tuple[str, str]] = {}
     used_names: set[str] = set()
+    seen_digest: set[str] = set()
     warnings: list[str] = []
 
     for source, rel_dir, path in collect_sources():
         if path.name.lower() in SKIP_NAMES:
             continue
         if any(part.startswith("_") for part in path.parts):
-            continue
-        if path.name.lower() in used_names:
             continue
         try:
             raw = path.read_bytes()
@@ -260,21 +386,33 @@ def build_entries(
         if len(raw) < MIN_BYTES:
             continue
 
+        body = normalise_bytes(raw)
+        if not body.strip():
+            continue
+        # 2023–2024 的 GPT Store 抓取件不再收（内容老、数量占九成多，见 GPT_STORE_MARKS 注释）。
+        head = body[:400]
+        if any(head.find(mark) >= 0 for mark in GPT_STORE_MARKS):
+            continue
+        digest = sha256_of(body)
+        # 同一段正文在多个平台重复出现（泄露合集互相转抄）：只留优先级最高的那份。
+        if digest in seen_digest:
+            continue
+
         stem = path.stem
-        base = slugify(stem) or slugify(path.stem) or "entry"
+        base = slugify(stem) or "entry"
         slug = base
         bump = 2
         while slug in bodies:
             slug = "%s-%d" % (base, bump)
             bump += 1
-        if slug in bodies:
-            continue
-        body = normalise_bytes(raw)
-        if not body.strip():
-            continue
+
+        # 目标目录是摊平的：不同子目录的同名文件（多个 `Prompt.txt`）不能互相覆盖，
+        # 后到的用 slug 重命名；没冲突的保留上游原名，和既有清单保持一致。
+        name = path.name
+        if name.lower() in used_names:
+            name = "%s%s" % (slug, path.suffix.lower())
 
         rel_parts = tuple(p for p in rel_dir.replace("\\", "/").split("/") if p)
-        digest = sha256_of(body)
         previous = old.get(slug)
         if previous and previous.get("sha256") == digest:
             updated = previous.get("updatedAt") or ""
@@ -291,12 +429,13 @@ def build_entries(
                 "sha256": digest,
                 "updatedAt": updated,
                 "language": detect_language(body),
-                "file": path.name,
+                "file": name,
                 "source": source,
             }
         )
-        bodies[slug] = (path.name, body)
-        used_names.add(path.name.lower())
+        bodies[slug] = (name, body)
+        used_names.add(name.lower())
+        seen_digest.add(digest)
 
     entries.sort(key=lambda e: (e["provider"].lower(), e["slug"]))
     return entries, bodies, warnings
