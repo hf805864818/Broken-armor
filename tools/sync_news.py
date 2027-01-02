@@ -218,6 +218,7 @@ TELEGRAM_RELAY_CHANNELS = frozenset(
 TELEGRAM_POST_PER_CHANNEL = 12
 TELEGRAM_LIMIT = 120
 TELEGRAM_FINAL_PER_CHANNEL = 4   # 最终进 feed 时单频道最多占几条（保底 1 + 按时间补）
+TELEGRAM_WINDOW_PER_CHANNEL = 8  # 手动时间窗（--days N）下放宽单频道上限：窗口内的都要尽量收
 TELEGRAM_TME_REVIVE_EVERY = 5    # t.me 被判死之后，每轮过几个频道就重新探它一次
 TELEGRAM_CHANNEL_GAP = 3.0   # 直连 t.me 可用时的频道间隔
 TELEGRAM_MIRROR_GAP = 9.0    # 落到镜像站时的频道间隔（免费镜像对连续请求很敏感）
@@ -464,7 +465,9 @@ _TG_AD_STRONG = re.compile(
     r"|优惠码|折扣码|兑换码|邀请返|返利|首充|新用户专享|注册即送|限时特价"
     r"|加群|进群|私聊|加微|客服\s*qq|售后群|购买链接|下单立减|包月"
     r"|aff\s*链接|推广位|广告位|商务合作|投放广告|代发广告"
-    r"|api\s*key\s*出售|key\s*批发|账号批发|成品号)",
+    r"|api\s*key\s*出售|key\s*批发|账号批发|成品号"
+    # v1.9.1：3 天窗口抽样里漏进来的几类推广（频道互推、限时领取、赞助位）
+    r"|频道互推|互推|限时领取|免费领取|免费获得|\bsponsored\b|\bklaim\b)",
     re.I,
 )
 # 弱信号：单独出现可能是正经讨论（比如「价格」「订阅」），攒够 2 个才当广告。
@@ -477,6 +480,10 @@ _TG_AD_WEAK = re.compile(
 # 聊天/回复碎片：开头就是 @某人 / Re: / 回复，或者整条只有口水词。
 _TG_CHAT_HEAD = re.compile(
     r"^\s*(回复|转发|re[:：]|@[A-Za-z0-9_]{3,}|同上|附议|\+1)", re.I
+)
+# Telegram 服务消息（置顶通知、xxx pinned a photo 之类），不是频道内容。
+_TG_SERVICE_RE = re.compile(
+    r"pinned (a photo|a video|a gif|a file|a sticker|«|a message)|\bpinned a photo\b", re.I
 )
 _TG_CHAT_WORDS = frozenset(
     {
@@ -494,6 +501,7 @@ _DROP_LABEL = {
     "emoji": "纯表情",
     "chat": "闲聊",
     "ad": "广告",
+    "service": "服务消息",
     "short": "过短",
     "offtopic": "跑题",
 }
@@ -525,6 +533,9 @@ def keep_post(text: str) -> bool:
         return False
     if core.lower().strip("。.!！~?？ ") in _TG_CHAT_WORDS:
         _note_drop("chat")
+        return False
+    if _TG_SERVICE_RE.search(body):
+        _note_drop("service")
         return False
     if _TG_AD_STRONG.search(body) or len(_TG_AD_WEAK.findall(body)) >= 2:
         _note_drop("ad")
@@ -1089,7 +1100,10 @@ def sync_telegram(now: datetime, days: int = 0) -> list[dict]:
             "  telegram 时间窗 %d 天：保留 %d / %d 条（丢弃 %d 条更早的）"
             % (days, len(found), before, before - len(found))
         )
-    rows = _tg_fair_pick(found.values(), TELEGRAM_LIMIT, TELEGRAM_FINAL_PER_CHANNEL)
+    # 时间窗模式下候选本来就只有窗口内那几百条，单频道上限放宽到 8，尽量把窗口内的都收进来；
+    # 默认模式下仍是 4，防止某个高产频道刷屏。
+    cap = TELEGRAM_FINAL_PER_CHANNEL if days <= 0 else TELEGRAM_WINDOW_PER_CHANNEL
+    rows = _tg_fair_pick(found.values(), TELEGRAM_LIMIT, cap)
     if not rows:
         print("  warn telegram 两路都没拿到命中帖（跨频道搜索 + 频道池）")
     return rows
